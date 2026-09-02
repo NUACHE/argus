@@ -1,0 +1,478 @@
+-- FinSet database schema
+--
+-- Run this once in your Supabase project: Dashboard > SQL Editor > New query,
+-- paste this whole file, and click Run. Safe to re-run.
+--
+-- Every table is scoped to the signed-in user via Row Level Security, so
+-- each person only ever sees their own data.
+
+-- 1. Profiles -----------------------------------------------------------
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  full_name text,
+  phone text,
+  timezone text default 'America/Chicago',
+  currency text default 'USD',
+  date_format text default 'MM/DD/YYYY',
+  language text default 'en-US',
+  avatar_url text,
+  two_factor_enabled boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+alter table public.profiles enable row level security;
+
+drop policy if exists "Users can view their own profile" on public.profiles;
+create policy "Users can view their own profile"
+  on public.profiles for select using (auth.uid() = id);
+
+drop policy if exists "Users can update their own profile" on public.profiles;
+create policy "Users can update their own profile"
+  on public.profiles for update using (auth.uid() = id);
+
+drop policy if exists "Users can insert their own profile" on public.profiles;
+create policy "Users can insert their own profile"
+  on public.profiles for insert with check (auth.uid() = id);
+
+-- 2. Notification settings -----------------------------------------------
+create table if not exists public.notification_settings (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  email boolean not null default true,
+  push boolean not null default true,
+  weekly_summary boolean not null default true,
+  budget_alerts boolean not null default true,
+  goal_reminders boolean not null default false,
+  product_updates boolean not null default false
+);
+
+alter table public.notification_settings enable row level security;
+
+drop policy if exists "Users can manage their own notification settings" on public.notification_settings;
+create policy "Users can manage their own notification settings"
+  on public.notification_settings for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+-- 3. Transactions ----------------------------------------------------------
+-- Note: the asset_id column (added below, after the assets table exists)
+-- links each transaction to the asset it affects.
+create table if not exists public.transactions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  occurred_at timestamptz not null default now(),
+  amount numeric not null,
+  name text not null,
+  method text not null default '',
+  category text not null default 'Other',
+  status text not null default 'Successful',
+  include_in_budget boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+-- Safe to re-run: lets a transaction (e.g. a lump-sum annual payment) be
+-- excluded from monthly budget totals without affecting the asset balance
+-- or the transaction history.
+alter table public.transactions add column if not exists include_in_budget boolean not null default true;
+
+alter table public.transactions enable row level security;
+
+drop policy if exists "Users can manage their own transactions" on public.transactions;
+create policy "Users can manage their own transactions"
+  on public.transactions for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+create index if not exists transactions_user_id_occurred_at_idx
+  on public.transactions (user_id, occurred_at desc);
+
+-- 4. Budget categories -------------------------------------------------------
+-- `name` is the category (matched against transactions.category to compute
+-- spend); `description` is an optional custom title for the budget card.
+create table if not exists public.budget_categories (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  name text not null,
+  description text,
+  monthly_limit numeric not null,
+  spent numeric not null default 0,
+  created_at timestamptz not null default now()
+);
+
+-- Safe to re-run: adds the description column if this table already existed.
+alter table public.budget_categories add column if not exists description text;
+
+alter table public.budget_categories enable row level security;
+
+drop policy if exists "Users can manage their own budgets" on public.budget_categories;
+create policy "Users can manage their own budgets"
+  on public.budget_categories for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+-- One budget per category per user. Spend is computed live from
+-- transactions (matched by category name), not stored on this table —
+-- the `spent` column above is unused by the app.
+alter table public.budget_categories drop constraint if exists budget_categories_user_id_name_key;
+alter table public.budget_categories add constraint budget_categories_user_id_name_key unique (user_id, name);
+
+-- 5. Assets ------------------------------------------------------------------
+create table if not exists public.assets (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  name text not null,
+  category text not null,
+  account text,
+  balance numeric not null default 0,
+  currency text not null default 'USD',
+  change_percent numeric not null default 0,
+  created_at timestamptz not null default now()
+);
+
+-- Safe to re-run: adds the currency column if this table already existed
+-- from an earlier version of this schema.
+alter table public.assets add column if not exists currency text not null default 'USD';
+
+alter table public.assets enable row level security;
+
+drop policy if exists "Users can manage their own assets" on public.assets;
+create policy "Users can manage their own assets"
+  on public.assets for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+-- Safe to re-run: links each transaction to the asset it affects. Deleting
+-- an asset deletes its transaction history along with it.
+alter table public.transactions add column if not exists asset_id uuid references public.assets(id) on delete cascade;
+
+-- Insert a transaction and adjust the linked asset's balance in one atomic
+-- step (amount is signed, so income/expense both just add to the balance).
+-- Runs with the caller's own privileges, so normal RLS still applies.
+-- Drop the original 7-arg signature first: `create or replace` can't change
+-- a function's parameter list, it just adds an overload, which then makes
+-- `grant execute` ambiguous.
+drop function if exists public.add_transaction_and_adjust_asset(uuid, uuid, text, text, text, numeric, timestamptz);
+
+create or replace function public.add_transaction_and_adjust_asset(
+  p_user_id uuid,
+  p_asset_id uuid,
+  p_name text,
+  p_method text,
+  p_category text,
+  p_amount numeric,
+  p_occurred_at timestamptz,
+  p_include_in_budget boolean default true
+)
+returns public.transactions
+language plpgsql
+security invoker
+as $$
+declare
+  v_transaction public.transactions;
+begin
+  insert into public.transactions (user_id, asset_id, name, method, category, amount, occurred_at, include_in_budget)
+  values (p_user_id, p_asset_id, p_name, p_method, p_category, p_amount, p_occurred_at, p_include_in_budget)
+  returning * into v_transaction;
+
+  update public.assets
+  set balance = balance + p_amount
+  where id = p_asset_id and user_id = p_user_id;
+
+  return v_transaction;
+end;
+$$;
+
+grant execute on function public.add_transaction_and_adjust_asset to authenticated;
+
+-- Delete a transaction and reverse its effect on the linked asset's
+-- balance, atomically. A no-op if the transaction doesn't exist or isn't
+-- linked to an asset.
+create or replace function public.delete_transaction_and_adjust_asset(
+  p_transaction_id uuid,
+  p_user_id uuid
+)
+returns void
+language plpgsql
+security invoker
+as $$
+declare
+  v_amount numeric;
+  v_asset_id uuid;
+begin
+  select amount, asset_id into v_amount, v_asset_id
+  from public.transactions
+  where id = p_transaction_id and user_id = p_user_id;
+
+  if not found then
+    return;
+  end if;
+
+  delete from public.transactions
+  where id = p_transaction_id and user_id = p_user_id;
+
+  if v_asset_id is not null then
+    update public.assets
+    set balance = balance - v_amount
+    where id = v_asset_id and user_id = p_user_id;
+  end if;
+end;
+$$;
+
+grant execute on function public.delete_transaction_and_adjust_asset to authenticated;
+
+-- Safe to re-run: groups the two legs of a transfer together so they can be
+-- deleted as a pair instead of leaving one side's balance stranded.
+alter table public.transactions add column if not exists transfer_group_id uuid;
+
+-- Move money between two of the user's own assets: creates one expense leg
+-- on the source asset and one income leg on the destination asset, both
+-- tagged with the same transfer_group_id and excluded from budget totals
+-- (a transfer between your own accounts isn't spending). Amounts are passed
+-- in separately so the caller can convert currency when the two assets
+-- don't share one (e.g. a GHS account funding a USD account).
+create or replace function public.transfer_between_assets(
+  p_user_id uuid,
+  p_from_asset_id uuid,
+  p_to_asset_id uuid,
+  p_from_amount numeric,
+  p_to_amount numeric,
+  p_from_name text,
+  p_to_name text,
+  p_occurred_at timestamptz
+)
+returns setof public.transactions
+language plpgsql
+security invoker
+as $$
+declare
+  v_group_id uuid := gen_random_uuid();
+  v_from public.transactions;
+  v_to public.transactions;
+begin
+  insert into public.transactions
+    (user_id, asset_id, name, method, category, amount, occurred_at, include_in_budget, transfer_group_id)
+  values
+    (p_user_id, p_from_asset_id, p_from_name, 'Transfer', 'Money transfer', -abs(p_from_amount), p_occurred_at, false, v_group_id)
+  returning * into v_from;
+
+  update public.assets
+  set balance = balance - abs(p_from_amount)
+  where id = p_from_asset_id and user_id = p_user_id;
+
+  insert into public.transactions
+    (user_id, asset_id, name, method, category, amount, occurred_at, include_in_budget, transfer_group_id)
+  values
+    (p_user_id, p_to_asset_id, p_to_name, 'Transfer', 'Money transfer', abs(p_to_amount), p_occurred_at, false, v_group_id)
+  returning * into v_to;
+
+  update public.assets
+  set balance = balance + abs(p_to_amount)
+  where id = p_to_asset_id and user_id = p_user_id;
+
+  return next v_from;
+  return next v_to;
+  return;
+end;
+$$;
+
+grant execute on function public.transfer_between_assets to authenticated;
+
+-- Delete both legs of a transfer and reverse both asset balances together.
+create or replace function public.delete_transfer_and_adjust_assets(
+  p_transfer_group_id uuid,
+  p_user_id uuid
+)
+returns void
+language plpgsql
+security invoker
+as $$
+declare
+  r record;
+begin
+  for r in
+    select asset_id, amount
+    from public.transactions
+    where transfer_group_id = p_transfer_group_id and user_id = p_user_id
+  loop
+    update public.assets
+    set balance = balance - r.amount
+    where id = r.asset_id and user_id = p_user_id;
+  end loop;
+
+  delete from public.transactions
+  where transfer_group_id = p_transfer_group_id and user_id = p_user_id;
+end;
+$$;
+
+grant execute on function public.delete_transfer_and_adjust_assets to authenticated;
+
+-- 6. Goals ---------------------------------------------------------------------
+create table if not exists public.goals (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  name text not null,
+  category text not null,
+  kind text not null default 'money' check (kind in ('money', 'count')),
+  unit text,
+  target numeric not null,
+  current numeric not null default 0,
+  target_date date not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.goals enable row level security;
+
+drop policy if exists "Users can manage their own goals" on public.goals;
+create policy "Users can manage their own goals"
+  on public.goals for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+-- 7. Goal contributions ----------------------------------------------------------
+create table if not exists public.goal_contributions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  goal_id uuid not null references public.goals(id) on delete cascade,
+  amount numeric not null,
+  occurred_at timestamptz not null default now(),
+  created_at timestamptz not null default now()
+);
+
+alter table public.goal_contributions enable row level security;
+
+drop policy if exists "Users can manage their own goal contributions" on public.goal_contributions;
+create policy "Users can manage their own goal contributions"
+  on public.goal_contributions for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+-- Log a contribution and bump the goal's running `current` total in one
+-- atomic step (mirrors add_transaction_and_adjust_asset for assets). Returns
+-- the new contribution row so the caller can prepend it to a feed and bump
+-- its own local copy of the goal by the same amount.
+create or replace function public.add_goal_contribution(
+  p_user_id uuid,
+  p_goal_id uuid,
+  p_amount numeric,
+  p_occurred_at timestamptz default now()
+)
+returns public.goal_contributions
+language plpgsql
+security invoker
+as $$
+declare
+  v_contribution public.goal_contributions;
+begin
+  insert into public.goal_contributions (user_id, goal_id, amount, occurred_at)
+  values (p_user_id, p_goal_id, p_amount, p_occurred_at)
+  returning * into v_contribution;
+
+  update public.goals
+  set current = current + p_amount
+  where id = p_goal_id and user_id = p_user_id;
+
+  return v_contribution;
+end;
+$$;
+
+grant execute on function public.add_goal_contribution to authenticated;
+
+-- 8. Weekly schedule -------------------------------------------------------------
+-- A recurring weekly template (one set of blocks per weekday, not tied to a
+-- specific calendar date) — the same Monday repeats every week until edited.
+create table if not exists public.schedule_items (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  day_of_week text not null check (day_of_week in ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')),
+  start_time time not null,
+  end_time time not null,
+  title text not null,
+  sub text,
+  category text not null default 'Life',
+  created_at timestamptz not null default now()
+);
+
+alter table public.schedule_items enable row level security;
+
+drop policy if exists "Users can manage their own schedule items" on public.schedule_items;
+create policy "Users can manage their own schedule items"
+  on public.schedule_items for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+-- One optional note per weekday per user (e.g. "Project supervision 5-7pm is
+-- non-negotiable"), shown as a banner above that day's blocks.
+create table if not exists public.schedule_day_notes (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  day_of_week text not null check (day_of_week in ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')),
+  note text not null,
+  primary key (user_id, day_of_week)
+);
+
+alter table public.schedule_day_notes enable row level security;
+
+drop policy if exists "Users can manage their own schedule day notes" on public.schedule_day_notes;
+create policy "Users can manage their own schedule day notes"
+  on public.schedule_day_notes for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+-- 9. To-do lists -------------------------------------------------------------
+create table if not exists public.todo_lists (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  name text not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.todo_lists enable row level security;
+
+drop policy if exists "Users can manage their own todo lists" on public.todo_lists;
+create policy "Users can manage their own todo lists"
+  on public.todo_lists for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+-- `parent_id` is one level of nesting only (a task's sub-steps) — the app
+-- doesn't expose deeper nesting than that, even though the self-reference
+-- would technically allow it.
+create table if not exists public.todo_items (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  list_id uuid not null references public.todo_lists(id) on delete cascade,
+  parent_id uuid references public.todo_items(id) on delete cascade,
+  title text not null,
+  is_done boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+alter table public.todo_items enable row level security;
+
+drop policy if exists "Users can manage their own todo items" on public.todo_items;
+create policy "Users can manage their own todo items"
+  on public.todo_items for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+-- 10. Auto-create a profile + notification row for every new signup ----------------
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  insert into public.profiles (id, full_name)
+  values (new.id, new.raw_user_meta_data ->> 'full_name')
+  on conflict (id) do nothing;
+
+  insert into public.notification_settings (user_id)
+  values (new.id)
+  on conflict (user_id) do nothing;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute procedure public.handle_new_user();
