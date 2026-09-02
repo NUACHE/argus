@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
-import { formatCurrency, DISPLAY_CURRENCY, type CurrencyCode } from "@/lib/currency";
+import { convertedAmountLabel, formatCurrency, DISPLAY_CURRENCY, type CurrencyCode } from "@/lib/currency";
 import {
   colorForCategory,
   formatTxDate,
@@ -211,6 +211,7 @@ export function TransactionsTable({
             const isExpense = row.amount < 0;
             const status = (row.status as TxStatus) in statusStyles ? (row.status as TxStatus) : "Successful";
             const currency = (row.assets?.currency as CurrencyCode) ?? DISPLAY_CURRENCY;
+            const converted = convertedAmountLabel(Math.abs(row.amount), currency);
 
             return (
               <TableRow
@@ -236,6 +237,9 @@ export function TransactionsTable({
                 >
                   {isExpense ? "- " : "+ "}
                   {formatCurrency(Math.abs(row.amount), currency)}
+                  {converted && (
+                    <span className="ml-1.5 font-normal text-muted-foreground">({converted})</span>
+                  )}
                 </TableCell>
                 <TableCell>
                   <div className="flex items-center gap-2.5">

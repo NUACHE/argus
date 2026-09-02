@@ -11,7 +11,13 @@ import { AddAssetDialog } from "@/components/assets/add-asset-dialog";
 import { computeAssetSummary, type Asset } from "@/lib/assets-data";
 import { DISPLAY_CURRENCY } from "@/lib/currency";
 
-export function AssetsPageContent({ initialAssets }: { initialAssets: Asset[] }) {
+export function AssetsPageContent({
+  initialAssets,
+  ratesInfo,
+}: {
+  initialAssets: Asset[];
+  ratesInfo: { isLive: boolean; lastUpdatedIso: string | null };
+}) {
   const [assets, setAssets] = React.useState<Asset[]>(initialAssets);
 
   const addAsset = (asset: Asset) => setAssets((prev) => [asset, ...prev]);
@@ -43,8 +49,16 @@ export function AssetsPageContent({ initialAssets }: { initialAssets: Asset[] })
         ))}
       </div>
       <p className="-mt-3 text-xs text-muted-foreground">
-        Totals marked with ~ are estimated in {DISPLAY_CURRENCY} using fixed exchange rates, not
-        live rates.
+        Totals marked with ~ are estimated in {DISPLAY_CURRENCY} using{" "}
+        {ratesInfo.isLive
+          ? `exchange rates updated ${new Date(ratesInfo.lastUpdatedIso!).toLocaleString("en-US", {
+              month: "short",
+              day: "numeric",
+              hour: "numeric",
+              minute: "2-digit",
+            })}`
+          : "fixed fallback exchange rates (live rates unavailable right now)"}
+        .
       </p>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start">

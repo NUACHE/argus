@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/select";
 import { createClient } from "@/lib/supabase/client";
 import { describeUnexpectedError } from "@/lib/supabase/is-configured";
-import { convert, formatCurrency } from "@/lib/currency";
+import { convert, convertedAmountLabel, formatCurrency, getRatesInfo } from "@/lib/currency";
 import type { Transaction } from "@/lib/transactions-data";
 import type { Asset } from "@/lib/assets-data";
 
@@ -163,11 +163,15 @@ export function TransferDialog({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {assets.map((asset) => (
-                    <SelectItem key={asset.id} value={asset.id}>
-                      {asset.name} · {formatCurrency(asset.balance, asset.currency)}
-                    </SelectItem>
-                  ))}
+                  {assets.map((asset) => {
+                    const converted = convertedAmountLabel(asset.balance, asset.currency);
+                    return (
+                      <SelectItem key={asset.id} value={asset.id}>
+                        {asset.name} · {formatCurrency(asset.balance, asset.currency)}
+                        {converted ? ` (${converted})` : ""}
+                      </SelectItem>
+                    );
+                  })}
                 </SelectContent>
               </Select>
             </div>
@@ -181,11 +185,15 @@ export function TransferDialog({
                 <SelectContent>
                   {assets
                     .filter((asset) => asset.id !== fromAssetId)
-                    .map((asset) => (
-                      <SelectItem key={asset.id} value={asset.id}>
-                        {asset.name} · {formatCurrency(asset.balance, asset.currency)}
-                      </SelectItem>
-                    ))}
+                    .map((asset) => {
+                      const converted = convertedAmountLabel(asset.balance, asset.currency);
+                      return (
+                        <SelectItem key={asset.id} value={asset.id}>
+                          {asset.name} · {formatCurrency(asset.balance, asset.currency)}
+                          {converted ? ` (${converted})` : ""}
+                        </SelectItem>
+                      );
+                    })}
                 </SelectContent>
               </Select>
             </div>
@@ -208,7 +216,7 @@ export function TransferDialog({
               {crossCurrency && fromAmount > 0 && (
                 <p className="text-xs text-muted-foreground">
                   ≈ {formatCurrency(toAmount, toAsset!.currency)} will land in {toAsset!.name}{" "}
-                  (fixed exchange rate, not live).
+                  ({getRatesInfo().isLive ? "live exchange rate" : "fixed fallback rate"}).
                 </p>
               )}
             </div>

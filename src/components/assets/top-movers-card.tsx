@@ -1,7 +1,7 @@
 import { ArrowDownRight, ArrowUpRight, ChevronDown } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { formatCurrency } from "@/lib/currency";
+import { convertedAmountLabel, formatCurrency } from "@/lib/currency";
 import { categoryColors, categoryIcons, type Asset } from "@/lib/assets-data";
 
 export function TopMoversCard({ assets }: { assets: Asset[] }) {
@@ -27,6 +27,7 @@ export function TopMoversCard({ assets }: { assets: Asset[] }) {
           const Icon = categoryIcons[asset.category];
           const color = categoryColors[asset.category];
           const isPositive = asset.change_percent >= 0;
+          const converted = convertedAmountLabel(asset.balance, asset.currency);
 
           return (
             <li
@@ -41,7 +42,14 @@ export function TopMoversCard({ assets }: { assets: Asset[] }) {
                   <Icon className="h-4.5 w-4.5" />
                 </span>
                 <div className="leading-tight">
-                  <p className="font-bold">{formatCurrency(asset.balance, asset.currency)}</p>
+                  <p className="font-bold">
+                    {formatCurrency(asset.balance, asset.currency)}
+                    {converted && (
+                      <span className="ml-1 text-xs font-normal text-muted-foreground">
+                        ({converted})
+                      </span>
+                    )}
+                  </p>
                   <p className="text-sm text-muted-foreground">{asset.name}</p>
                 </div>
               </div>

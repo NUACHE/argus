@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { AssetFormDialog } from "@/components/assets/asset-form-dialog";
 import { cn } from "@/lib/utils";
-import { formatCurrency } from "@/lib/currency";
+import { convertedAmountLabel, formatCurrency } from "@/lib/currency";
 import { createClient } from "@/lib/supabase/client";
 import { categoryColors, categoryIcons, type Asset } from "@/lib/assets-data";
 
@@ -30,6 +30,7 @@ export function AssetCard({
   const Icon = categoryIcons[category];
   const isPositive = change_percent > 0;
   const isFlat = change_percent === 0;
+  const converted = convertedAmountLabel(balance, currency);
 
   const handleDelete = async () => {
     onDeleted(id);
@@ -80,7 +81,12 @@ export function AssetCard({
       </div>
 
       <div className="mt-5 flex items-end justify-between">
-        <p className="text-2xl font-bold tracking-tight">{formatCurrency(balance, currency)}</p>
+        <p className="text-2xl font-bold tracking-tight">
+          {formatCurrency(balance, currency)}
+          {converted && (
+            <span className="ml-1.5 text-sm font-normal text-muted-foreground">({converted})</span>
+          )}
+        </p>
 
         <span
           className={cn(

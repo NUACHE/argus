@@ -2,6 +2,7 @@ import { DashboardHeader } from "@/components/dashboard/dashboard-header";
 import { SupabaseSetupNotice } from "@/components/supabase-setup-notice";
 import { AssetsPageContent } from "@/components/assets/assets-page-content";
 import { createClient } from "@/lib/supabase/server";
+import { getRatesInfo } from "@/lib/currency";
 import type { Asset } from "@/lib/assets-data";
 
 export default async function AssetsPage() {
@@ -26,11 +27,14 @@ export default async function AssetsPage() {
     }
   }
 
+  const { isLive, lastUpdated } = getRatesInfo();
+  const ratesInfo = { isLive, lastUpdatedIso: lastUpdated?.toISOString() ?? null };
+
   return (
     <>
       <DashboardHeader title="Assets" subtitle="Everything you own, in one place" />
       {configured && !schemaMissing ? (
-        <AssetsPageContent initialAssets={assets} />
+        <AssetsPageContent initialAssets={assets} ratesInfo={ratesInfo} />
       ) : (
         <SupabaseSetupNotice reason={configured ? "schema-missing" : "unconfigured"} />
       )}

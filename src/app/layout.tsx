@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Chakra_Petch, Geist_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
 import "./globals.css";
@@ -17,6 +17,15 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "ARGUS — Finance Dashboard",
   description: "Manage your finances with ARGUS",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "ARGUS",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#7469e8",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

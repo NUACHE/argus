@@ -58,11 +58,11 @@ export function DashboardSidebar({ onNavigate }: { onNavigate?: () => void }) {
   }, []);
 
   return (
-    <aside className="flex h-full w-64 shrink-0 flex-col justify-between border-r border-border/60 px-4 py-6">
+    <aside className="flex h-full w-64 shrink-0 flex-col justify-between border-r border-border/60 bg-card px-4 py-6">
       <div>
         <div className="mb-8 flex items-center justify-between px-2">
           <div className="flex items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-foreground text-primary">
+            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-primary">
               <span className="text-lg font-bold">A</span>
             </div>
             <span className="text-lg font-bold tracking-tight">ARGUS</span>

@@ -5,12 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { PasswordInput } from "@/components/auth/password-input";
-import { SocialButton } from "@/components/auth/social-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
 import { createClient } from "@/lib/supabase/client";
 import { describeUnexpectedError } from "@/lib/supabase/is-configured";
 
@@ -70,7 +68,7 @@ export default function SignUpPage() {
     <AuthShell>
       <div className="flex flex-col justify-center">
         <div className="mb-10 flex items-center gap-2">
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-foreground text-primary">
+          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-primary">
             <span className="text-lg font-bold">A</span>
           </div>
           <span className="text-lg font-bold tracking-tight">ARGUS</span>
@@ -156,17 +154,6 @@ export default function SignUpPage() {
             </Button>
           </form>
         )}
-
-        <div className="my-6 flex items-center gap-3">
-          <Separator className="flex-1" />
-          <span className="text-xs text-muted-foreground">or continue with</span>
-          <Separator className="flex-1" />
-        </div>
-
-        <div className="flex justify-center gap-4">
-          <SocialButton provider="google" />
-          <SocialButton provider="apple" />
-        </div>
 
         <p className="mt-8 text-center text-sm text-muted-foreground">
           Have an account?{" "}

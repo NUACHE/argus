@@ -26,7 +26,7 @@ import {
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { describeUnexpectedError } from "@/lib/supabase/is-configured";
-import { formatCurrency } from "@/lib/currency";
+import { convertedAmountLabel, formatCurrency } from "@/lib/currency";
 import { categoryOptions, type Transaction } from "@/lib/transactions-data";
 import type { Asset } from "@/lib/assets-data";
 
@@ -180,11 +180,15 @@ export function AddTransactionDialog({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {assets.map((asset) => (
-                    <SelectItem key={asset.id} value={asset.id}>
-                      {asset.name} · {formatCurrency(asset.balance, asset.currency)}
-                    </SelectItem>
-                  ))}
+                  {assets.map((asset) => {
+                    const converted = convertedAmountLabel(asset.balance, asset.currency);
+                    return (
+                      <SelectItem key={asset.id} value={asset.id}>
+                        {asset.name} · {formatCurrency(asset.balance, asset.currency)}
+                        {converted ? ` (${converted})` : ""}
+                      </SelectItem>
+                    );
+                  })}
                 </SelectContent>
               </Select>
             </div>

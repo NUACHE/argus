@@ -1,6 +1,5 @@
 import { computeBankCashBalance, computeTotalAssets, type Asset } from "@/lib/assets-data";
-import { formatMoneyParts } from "@/lib/format";
-import { formatCurrency, DISPLAY_CURRENCY } from "@/lib/currency";
+import { formatCurrency, formatCurrencyParts, DISPLAY_CURRENCY } from "@/lib/currency";
 import { percentChange, type MonthlyTrendPoint } from "@/lib/trends";
 import type { StatCard } from "@/lib/data";
 
@@ -8,16 +7,16 @@ import type { StatCard } from "@/lib/data";
 // "this month", the one before it is "last month". Reusing the same
 // computed series avoids querying/aggregating twice.
 export function computeDashboardSummary(assets: Asset[], trend: MonthlyTrendPoint[]): StatCard[] {
-  const totalBalance = formatMoneyParts(computeTotalAssets(assets));
-  const totalSavings = formatMoneyParts(computeBankCashBalance(assets));
+  const totalBalance = formatCurrencyParts(computeTotalAssets(assets), DISPLAY_CURRENCY);
+  const totalSavings = formatCurrencyParts(computeBankCashBalance(assets), DISPLAY_CURRENCY);
 
   const thisMonth = trend[trend.length - 1] ?? { income: 0, expense: 0 };
   const lastMonth = trend[trend.length - 2] ?? { income: 0, expense: 0 };
 
   const incomeChange = percentChange(thisMonth.income, lastMonth.income);
   const expenseChange = percentChange(thisMonth.expense, lastMonth.expense);
-  const income = formatMoneyParts(thisMonth.income);
-  const expense = formatMoneyParts(thisMonth.expense);
+  const income = formatCurrencyParts(thisMonth.income, DISPLAY_CURRENCY);
+  const expense = formatCurrencyParts(thisMonth.expense, DISPLAY_CURRENCY);
 
   return [
     {

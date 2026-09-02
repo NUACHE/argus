@@ -10,7 +10,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { colorForCategory, iconForCategory } from "@/lib/categories";
-import { formatCurrency, type CurrencyCode } from "@/lib/currency";
+import { convertedAmountLabel, formatCurrency, type CurrencyCode } from "@/lib/currency";
 import { formatTxDate, type Transaction } from "@/lib/transactions-data";
 
 export function RecentTransactions({ transactions }: { transactions: Transaction[] }) {
@@ -55,6 +55,7 @@ export function RecentTransactions({ transactions }: { transactions: Transaction
               const Icon = iconForCategory(tx.category);
               const color = colorForCategory(tx.category);
               const currency = (tx.assets?.currency ?? "GHS") as CurrencyCode;
+              const converted = convertedAmountLabel(Math.abs(tx.amount), currency);
               return (
                 <TableRow key={tx.id} className="border-border/70 hover:bg-transparent">
                   <TableCell className="py-4 text-foreground/70">
@@ -65,6 +66,9 @@ export function RecentTransactions({ transactions }: { transactions: Transaction
                   >
                     {tx.amount < 0 ? "-" : "+"}
                     {formatCurrency(Math.abs(tx.amount), currency)}
+                    {converted && (
+                      <span className="ml-1.5 font-normal text-muted-foreground">({converted})</span>
+                    )}
                   </TableCell>
                   <TableCell className="py-4">
                     <div className="flex items-center gap-2.5">
