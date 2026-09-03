@@ -9,7 +9,18 @@ export type TodoItem = {
   parent_id: string | null;
   title: string;
   is_done: boolean;
+  remind_at: string | null;
+  reminder_sent: boolean;
 };
+
+export function formatReminderTime(iso: string) {
+  return new Date(iso).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
 
 export type TodoItemWithSteps = TodoItem & { steps: TodoItem[] };
 

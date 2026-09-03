@@ -208,6 +208,8 @@ export type Database = {
           parent_id: string | null;
           title: string;
           is_done: boolean;
+          remind_at: string | null;
+          reminder_sent: boolean;
           created_at: string;
         };
         Insert: Partial<Database["public"]["Tables"]["todo_items"]["Row"]> & {
@@ -225,6 +227,24 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+      push_subscriptions: {
+        Row: {
+          id: string;
+          user_id: string;
+          endpoint: string;
+          p256dh: string;
+          auth: string;
+          created_at: string;
+        };
+        Insert: Partial<Database["public"]["Tables"]["push_subscriptions"]["Row"]> & {
+          user_id: string;
+          endpoint: string;
+          p256dh: string;
+          auth: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["push_subscriptions"]["Row"]>;
+        Relationships: [];
       };
     };
     Views: Record<string, never>;

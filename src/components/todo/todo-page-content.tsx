@@ -6,7 +6,9 @@ import { Card } from "@/components/ui/card";
 import { TodoListsRail } from "@/components/todo/todo-lists-rail";
 import { TodoItemRow } from "@/components/todo/todo-item-row";
 import { AddTodoInput } from "@/components/todo/add-todo-input";
+import { NotificationsBanner } from "@/components/todo/notifications-banner";
 import { createClient } from "@/lib/supabase/client";
+import { REMINDER_FIRED_EVENT } from "@/lib/reminder-sound";
 import { itemsForList, type TodoItem, type TodoList } from "@/lib/todo-data";
 
 export function TodoPageContent({
@@ -29,6 +31,18 @@ export function TodoPageContent({
     setItems((prev) => prev.filter((i) => i.list_id !== id));
     setSelectedListId((prev) => (prev === id ? null : prev));
   };
+
+  React.useEffect(() => {
+    const onFired = (event: Event) => {
+      const id = (event as CustomEvent<{ id?: string }>).detail?.id;
+      if (!id) return;
+      setItems((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, reminder_sent: true } : item))
+      );
+    };
+    window.addEventListener(REMINDER_FIRED_EVENT, onFired);
+    return () => window.removeEventListener(REMINDER_FIRED_EVENT, onFired);
+  }, []);
 
   const addItem = (item: TodoItem) => setItems((prev) => [...prev, item]);
   const updateItem = (item: TodoItem) =>
@@ -60,6 +74,7 @@ export function TodoPageContent({
   if (lists.length === 0) {
     return (
       <Card className="rounded-3xl border-border/60 p-6 shadow-none">
+        <NotificationsBanner />
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
           <TodoListsRail
             lists={lists}
@@ -87,6 +102,7 @@ export function TodoPageContent({
 
   return (
     <Card className="rounded-3xl border-border/60 p-6 shadow-none">
+      <NotificationsBanner />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
         <TodoListsRail
           lists={lists}

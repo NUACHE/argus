@@ -12,6 +12,7 @@ export default async function TodosPage() {
   let lists: TodoList[] = [];
   let items: TodoItem[] = [];
   let schemaMissing = false;
+  let schemaError: string | undefined;
 
   if (configured) {
     const supabase = await createClient();
@@ -20,12 +21,14 @@ export default async function TodosPage() {
       supabase.from("todo_lists").select("id, name").order("created_at", { ascending: true }),
       supabase
         .from("todo_items")
-        .select("id, list_id, parent_id, title, is_done")
+        .select("id, list_id, parent_id, title, is_done, remind_at, reminder_sent")
         .order("created_at", { ascending: true }),
     ]);
 
-    if (listsResult.error || itemsResult.error) {
+    const queryError = listsResult.error ?? itemsResult.error;
+    if (queryError) {
       schemaMissing = true;
+      schemaError = queryError.message;
     } else {
       lists = (listsResult.data ?? []) as TodoList[];
       items = (itemsResult.data ?? []) as TodoItem[];
@@ -38,7 +41,10 @@ export default async function TodosPage() {
       {configured && !schemaMissing ? (
         <TodoPageContent initialLists={lists} initialItems={items} />
       ) : (
-        <SupabaseSetupNotice reason={configured ? "schema-missing" : "unconfigured"} />
+        <SupabaseSetupNotice
+          reason={configured ? "schema-missing" : "unconfigured"}
+          detail={schemaError}
+        />
       )}
     </>
   );

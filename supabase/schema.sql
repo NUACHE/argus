@@ -453,7 +453,33 @@ create policy "Users can manage their own todo items"
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
 
--- 10. Auto-create a profile + notification row for every new signup ----------------
+-- Safe to re-run: adds reminder support to a table that may already exist
+-- from an earlier version of this schema.
+alter table public.todo_items add column if not exists remind_at timestamptz;
+alter table public.todo_items add column if not exists reminder_sent boolean not null default false;
+
+-- 10. Push notification subscriptions ----------------------------------------------
+-- One row per browser/device that's granted notification permission. The
+-- `send-reminders` Edge Function reads these to know where to push a
+-- reminder for a given user.
+create table if not exists public.push_subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  endpoint text not null unique,
+  p256dh text not null,
+  auth text not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.push_subscriptions enable row level security;
+
+drop policy if exists "Users can manage their own push subscriptions" on public.push_subscriptions;
+create policy "Users can manage their own push subscriptions"
+  on public.push_subscriptions for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+-- 11. Auto-create a profile + notification row for every new signup ----------------
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
