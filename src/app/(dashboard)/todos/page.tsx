@@ -2,7 +2,7 @@ import { DashboardHeader } from "@/components/dashboard/dashboard-header";
 import { SupabaseSetupNotice } from "@/components/supabase-setup-notice";
 import { TodoPageContent } from "@/components/todo/todo-page-content";
 import { createClient } from "@/lib/supabase/server";
-import type { TodoItem, TodoList } from "@/lib/todo-data";
+import { normalizePriority, type TodoItem, type TodoList } from "@/lib/todo-data";
 
 export default async function TodosPage() {
   const configured = Boolean(
@@ -21,7 +21,8 @@ export default async function TodosPage() {
       supabase.from("todo_lists").select("id, name").order("created_at", { ascending: true }),
       supabase
         .from("todo_items")
-        .select("id, list_id, parent_id, title, is_done, remind_at, reminder_sent")
+        .select("id, list_id, parent_id, title, is_done, remind_at, reminder_sent, priority, sort_order")
+        .order("sort_order", { ascending: true })
         .order("created_at", { ascending: true }),
     ]);
 
@@ -31,7 +32,11 @@ export default async function TodosPage() {
       schemaError = queryError.message;
     } else {
       lists = (listsResult.data ?? []) as TodoList[];
-      items = (itemsResult.data ?? []) as TodoItem[];
+      items = (itemsResult.data ?? []).map((row) => ({
+        ...(row as TodoItem),
+        priority: normalizePriority((row as TodoItem).priority),
+        sort_order: (row as TodoItem).sort_order ?? 0,
+      }));
     }
   }
 

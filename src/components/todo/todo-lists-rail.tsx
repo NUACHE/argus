@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { ListChecks, Plus, Trash2 } from "lucide-react";
+import { ConfirmDeleteDialog } from "@/components/todo/confirm-delete-dialog";
 import { Input } from "@/components/ui/input";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -23,6 +24,7 @@ export function TodoListsRail({
   onListDeleted: (id: string) => void;
 }) {
   const [newListName, setNewListName] = React.useState("");
+  const [pendingDelete, setPendingDelete] = React.useState<TodoList | null>(null);
 
   const addList = async () => {
     const name = newListName.trim();
@@ -92,7 +94,7 @@ export function TodoListsRail({
             <button
               type="button"
               aria-label={`Delete ${list.name}`}
-              onClick={() => deleteList(list.id)}
+              onClick={() => setPendingDelete(list)}
               className={cn(
                 "flex h-6 w-6 shrink-0 items-center justify-center rounded-full opacity-0 group-hover:opacity-100",
                 selectedListId === list.id
@@ -121,6 +123,24 @@ export function TodoListsRail({
           className="h-6 border-0 p-0 shadow-none focus-visible:ring-0"
         />
       </div>
+
+      <ConfirmDeleteDialog
+        open={pendingDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingDelete(null);
+        }}
+        title="Delete this list?"
+        description={
+          pendingDelete
+            ? items.some((item) => item.list_id === pendingDelete.id)
+              ? `"${pendingDelete.name}" and every task in it will be removed.`
+              : `"${pendingDelete.name}" will be removed.`
+            : ""
+        }
+        onConfirm={() => {
+          if (pendingDelete) void deleteList(pendingDelete.id);
+        }}
+      />
     </div>
   );
 }

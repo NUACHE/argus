@@ -458,6 +458,28 @@ create policy "Users can manage their own todo items"
 alter table public.todo_items add column if not exists remind_at timestamptz;
 alter table public.todo_items add column if not exists reminder_sent boolean not null default false;
 
+-- Safe to re-run: priority tags (high / medium / none) and a manual order
+-- so tasks can be dragged or promoted without relying on created_at.
+alter table public.todo_items add column if not exists priority text not null default 'none';
+alter table public.todo_items drop constraint if exists todo_items_priority_check;
+alter table public.todo_items add constraint todo_items_priority_check
+  check (priority in ('high', 'medium', 'none'));
+alter table public.todo_items add column if not exists sort_order integer not null default 0;
+
+with ranked as (
+  select
+    id,
+    row_number() over (
+      partition by list_id, parent_id
+      order by created_at
+    ) - 1 as rn
+  from public.todo_items
+)
+update public.todo_items as items
+set sort_order = ranked.rn
+from ranked
+where items.id = ranked.id;
+
 -- 10. Push notification subscriptions ----------------------------------------------
 -- One row per browser/device that's granted notification permission. The
 -- `send-reminders` Edge Function reads these to know where to push a

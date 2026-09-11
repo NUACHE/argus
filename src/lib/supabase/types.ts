@@ -210,6 +210,8 @@ export type Database = {
           is_done: boolean;
           remind_at: string | null;
           reminder_sent: boolean;
+          priority: "high" | "medium" | "none";
+          sort_order: number;
           created_at: string;
         };
         Insert: Partial<Database["public"]["Tables"]["todo_items"]["Row"]> & {

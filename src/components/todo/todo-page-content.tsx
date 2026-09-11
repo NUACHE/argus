@@ -9,7 +9,14 @@ import { AddTodoInput } from "@/components/todo/add-todo-input";
 import { NotificationsBanner } from "@/components/todo/notifications-banner";
 import { createClient } from "@/lib/supabase/client";
 import { REMINDER_FIRED_EVENT } from "@/lib/reminder-sound";
-import { itemsForList, type TodoItem, type TodoList } from "@/lib/todo-data";
+import {
+  applyReorder,
+  itemsForList,
+  nextSortOrder,
+  normalizePriority,
+  type TodoItem,
+  type TodoList,
+} from "@/lib/todo-data";
 
 export function TodoPageContent({
   initialLists,
@@ -24,6 +31,8 @@ export function TodoPageContent({
     initialLists[0]?.id ?? null
   );
   const [showCompleted, setShowCompleted] = React.useState(false);
+  const [draggingId, setDraggingId] = React.useState<string | null>(null);
+  const [dropTargetId, setDropTargetId] = React.useState<string | null>(null);
 
   const addList = (list: TodoList) => setLists((prev) => [...prev, list]);
   const deleteList = (id: string) => {
@@ -50,6 +59,33 @@ export function TodoPageContent({
   const deleteItem = (id: string) =>
     setItems((prev) => prev.filter((i) => i.id !== id && i.parent_id !== id));
 
+  const applyUpdates = (updates: Pick<TodoItem, "id" | "priority" | "sort_order">[]) => {
+    if (updates.length === 0) return;
+    setItems((prev) =>
+      prev.map((item) => {
+        const next = updates.find((row) => row.id === item.id);
+        return next ? { ...item, ...next } : item;
+      })
+    );
+  };
+
+  const persistUpdates = async (updates: Pick<TodoItem, "id" | "priority" | "sort_order">[]) => {
+    applyUpdates(updates);
+    try {
+      const supabase = createClient();
+      await Promise.all(
+        updates.map((row) =>
+          supabase
+            .from("todo_items")
+            .update({ priority: row.priority, sort_order: row.sort_order })
+            .eq("id", row.id)
+        )
+      );
+    } catch {
+      // Local order already updated.
+    }
+  };
+
   const addTopLevelItem = async (title: string) => {
     if (!selectedListId) return;
     try {
@@ -61,14 +97,35 @@ export function TodoPageContent({
 
       const { data } = await supabase
         .from("todo_items")
-        .insert({ user_id: user.id, list_id: selectedListId, title })
+        .insert({
+          user_id: user.id,
+          list_id: selectedListId,
+          title,
+          sort_order: nextSortOrder(items, selectedListId, null),
+        })
         .select()
         .single();
 
-      if (data) addItem(data as TodoItem);
+      if (data) {
+        addItem({
+          ...(data as TodoItem),
+          priority: normalizePriority((data as TodoItem).priority),
+          sort_order: (data as TodoItem).sort_order ?? 0,
+        });
+      }
     } catch {
       // Supabase isn't configured — nothing to add locally without an id.
     }
+  };
+
+  const dropItemOn = (targetId: string) => {
+    if (!draggingId || draggingId === targetId || !selectedListId) return;
+    const active = itemsForList(items, selectedListId).filter((item) => !item.is_done);
+    const toIndex = active.findIndex((item) => item.id === targetId);
+    const updates = applyReorder(active, draggingId, toIndex);
+    void persistUpdates(updates);
+    setDraggingId(null);
+    setDropTargetId(null);
   };
 
   if (lists.length === 0) {
@@ -117,6 +174,9 @@ export function TodoPageContent({
           {selectedList ? (
             <>
               <h2 className="text-lg font-bold">{selectedList.name}</h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Drag the handle to reorder, or tag High / Medium to move a task up.
+              </p>
 
               <AddTodoInput placeholder="Add a task" onAdd={addTopLevelItem} className="mt-4" />
 
@@ -130,9 +190,21 @@ export function TodoPageContent({
                     <TodoItemRow
                       key={item.id}
                       item={item}
+                      items={items}
+                      reorderable
+                      isDragging={draggingId === item.id}
+                      isDropTarget={dropTargetId === item.id && draggingId !== item.id}
                       onToggled={updateItem}
                       onDeleted={deleteItem}
                       onStepAdded={addItem}
+                      onPriorityChanged={updateItem}
+                      onDragStartItem={() => setDraggingId(item.id)}
+                      onDragOverItem={() => setDropTargetId(item.id)}
+                      onDropOnItem={() => dropItemOn(item.id)}
+                      onDragEndItem={() => {
+                        setDraggingId(null);
+                        setDropTargetId(null);
+                      }}
                     />
                   ))
                 )}
@@ -159,9 +231,11 @@ export function TodoPageContent({
                         <TodoItemRow
                           key={item.id}
                           item={item}
+                          items={items}
                           onToggled={updateItem}
                           onDeleted={deleteItem}
                           onStepAdded={addItem}
+                          onPriorityChanged={updateItem}
                         />
                       ))}
                     </div>
