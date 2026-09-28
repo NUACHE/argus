@@ -10,8 +10,10 @@ import type { computeMonthlyTotals } from "@/lib/budget-data";
 
 export function MonthlyBudgetCard({
   totals,
+  monthLabel,
 }: {
   totals: ReturnType<typeof computeMonthlyTotals>;
+  monthLabel?: string;
 }) {
   const [hoveredIndex, setHoveredIndex] = React.useState<number | null>(null);
 
@@ -30,7 +32,9 @@ export function MonthlyBudgetCard({
   return (
     <Card className="rounded-3xl border-border/60 p-6 shadow-none">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-bold">Monthly budget</h2>
+        <h2 className="text-lg font-bold">
+          {monthLabel ? `${monthLabel} budget` : "Monthly budget"}
+        </h2>
         <span className="flex h-8 w-8 items-center justify-center rounded-full border border-border">
           <MoreHorizontal className="h-4 w-4 text-foreground/60" />
         </span>

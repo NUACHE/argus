@@ -1,24 +1,18 @@
-import { CalendarDays, LayoutGrid, Plus } from "lucide-react";
+import { LayoutGrid, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { MonthPicker } from "@/components/month-picker";
+import type { MonthKey } from "@/lib/month";
 
-export function DashboardToolbar() {
+export function DashboardToolbar({
+  focusedMonth,
+  calendarMonth,
+}: {
+  focusedMonth: MonthKey;
+  calendarMonth: MonthKey;
+}) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          aria-label="Calendar"
-          className="flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card hover:bg-accent"
-        >
-          <CalendarDays className="h-[18px] w-[18px] text-foreground/70" />
-        </button>
-        <button
-          type="button"
-          className="flex h-11 items-center rounded-full border border-border bg-card px-5 text-sm font-medium hover:bg-accent"
-        >
-          This month
-        </button>
-      </div>
+      <MonthPicker focused={focusedMonth} calendar={calendarMonth} />
 
       <div className="flex items-center gap-3">
         <button

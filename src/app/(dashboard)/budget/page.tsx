@@ -4,11 +4,17 @@ import { BudgetPageContent } from "@/components/budget/budget-page-content";
 import { createClient } from "@/lib/supabase/server";
 import { spendByCategory, type BudgetCategoryRow, type ExpenseTx } from "@/lib/budget-data";
 import type { CurrencyCode } from "@/lib/currency";
+import { addMonthKey, formatMonthLabel, monthRange } from "@/lib/month";
+import { getMonthContext } from "@/lib/month-cookie";
 
 export default async function BudgetPage() {
   const configured = Boolean(
     process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   );
+
+  const month = await getMonthContext();
+  const focusedRange = monthRange(month.focused);
+  const previousRange = monthRange(addMonthKey(month.focused, -1));
 
   let budgetCategories: BudgetCategoryRow[] = [];
   let spentThisMonth: Record<string, number> = {};
@@ -17,11 +23,6 @@ export default async function BudgetPage() {
 
   if (configured) {
     const supabase = await createClient();
-
-    const now = new Date();
-    const startOfThisMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    const startOfNextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-    const startOfPrevMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
 
     const [budgetsResult, txResult] = await Promise.all([
       supabase
@@ -32,8 +33,8 @@ export default async function BudgetPage() {
         .from("transactions")
         .select("category, amount, occurred_at, include_in_budget, assets(currency)")
         .lt("amount", 0)
-        .gte("occurred_at", startOfPrevMonth.toISOString())
-        .lt("occurred_at", startOfNextMonth.toISOString()),
+        .gte("occurred_at", previousRange.start.toISOString())
+        .lt("occurred_at", focusedRange.end.toISOString()),
     ]);
 
     if (budgetsResult.error || txResult.error) {
@@ -58,8 +59,8 @@ export default async function BudgetPage() {
         currency: (row.assets?.currency as CurrencyCode) ?? "USD",
       });
 
-      const thisMonthRows = rows.filter((r) => r.occurred_at >= startOfThisMonth.toISOString());
-      const prevMonthRows = rows.filter((r) => r.occurred_at < startOfThisMonth.toISOString());
+      const thisMonthRows = rows.filter((r) => r.occurred_at >= focusedRange.start.toISOString());
+      const prevMonthRows = rows.filter((r) => r.occurred_at < focusedRange.start.toISOString());
 
       spentThisMonth = spendByCategory(thisMonthRows.map(toExpenseTx));
       spentPreviousMonth = spendByCategory(prevMonthRows.map(toExpenseTx));
@@ -68,12 +69,17 @@ export default async function BudgetPage() {
 
   return (
     <>
-      <DashboardHeader title="Budget" subtitle="Create and track your budgets" />
+      <DashboardHeader
+        title="Budget"
+        subtitle={`Limits carry forward · spend for ${formatMonthLabel(month.focused, "short")}`}
+      />
       {configured && !schemaMissing ? (
         <BudgetPageContent
           initialBudgetCategories={budgetCategories}
           spentThisMonth={spentThisMonth}
           spentPreviousMonth={spentPreviousMonth}
+          focusedMonth={month.focused}
+          calendarMonth={month.calendar}
         />
       ) : (
         <SupabaseSetupNotice reason={configured ? "schema-missing" : "unconfigured"} />

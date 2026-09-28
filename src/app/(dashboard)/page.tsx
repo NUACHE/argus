@@ -5,11 +5,19 @@ import { MoneyFlowChart } from "@/components/dashboard/money-flow-chart";
 import { BudgetDonut } from "@/components/dashboard/budget-donut";
 import { RecentTransactions } from "@/components/dashboard/recent-transactions";
 import { SavingGoals } from "@/components/dashboard/saving-goals";
+import { StartMonthCard } from "@/components/start-month-card";
 import { SupabaseSetupNotice } from "@/components/supabase-setup-notice";
 import { createClient } from "@/lib/supabase/server";
 import type { Asset } from "@/lib/assets-data";
-import { spendByCategory, type ExpenseTx } from "@/lib/budget-data";
+import {
+  computeBudgetSummaries,
+  spendByCategory,
+  type BudgetCategoryRow,
+  type ExpenseTx,
+} from "@/lib/budget-data";
 import { computeDashboardGoals, computeDashboardSummary, type GoalRow } from "@/lib/dashboard-data";
+import { getMonthContext } from "@/lib/month-cookie";
+import { formatMonthLabel, monthEndDate, monthRange } from "@/lib/month";
 import { buildMonthlyTrend } from "@/lib/trends";
 import type { Transaction } from "@/lib/transactions-data";
 import type { CurrencyCode } from "@/lib/currency";
@@ -27,17 +35,26 @@ export default async function Home() {
   let spentThisMonth: Record<string, number> = {};
   let trend: ReturnType<typeof buildMonthlyTrend> = [];
   let dashboardGoals: ReturnType<typeof computeDashboardGoals> = [];
+  let closingSpent = 0;
+  let closingBudgetTotal = 0;
+  let overBudgetNames: string[] = [];
+
+  const month = await getMonthContext();
+  const focusedRange = monthRange(month.focused);
+  const closingRange = monthRange(month.closingMonth);
 
   if (configured) {
     const supabase = await createClient();
 
-    const now = new Date();
-    const startOfThisMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     const startOfTrendWindow = new Date(
-      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (TREND_MONTHS - 1), 1)
+      Date.UTC(
+        monthEndDate(month.focused).getUTCFullYear(),
+        monthEndDate(month.focused).getUTCMonth() - (TREND_MONTHS - 1),
+        1
+      )
     );
 
-    const [assetsResult, txResult, goalsResult] = await Promise.all([
+    const [assetsResult, txResult, goalsResult, budgetsResult] = await Promise.all([
       supabase
         .from("assets")
         .select("id, name, category, account, balance, currency, change_percent")
@@ -52,6 +69,7 @@ export default async function Home() {
       supabase
         .from("goals")
         .select("id, name, kind, unit, target, current, target_date"),
+      supabase.from("budget_categories").select("id, name, description, monthly_limit"),
     ]);
 
     if (assetsResult.error || txResult.error || goalsResult.error) {
@@ -60,7 +78,13 @@ export default async function Home() {
       assets = (assetsResult.data ?? []) as Asset[];
       const transactions = (txResult.data ?? []) as unknown as Transaction[];
 
-      recentTransactions = transactions.slice(0, 5);
+      recentTransactions = transactions
+        .filter(
+          (tx) =>
+            tx.occurred_at >= focusedRange.start.toISOString() &&
+            tx.occurred_at < focusedRange.end.toISOString()
+        )
+        .slice(0, 5);
 
       trend = buildMonthlyTrend(
         transactions.map((tx) => ({
@@ -70,7 +94,7 @@ export default async function Home() {
           transfer_group_id: tx.transfer_group_id,
         })),
         TREND_MONTHS,
-        now
+        monthEndDate(month.focused)
       );
 
       // Unlike the Budget page, this widget represents real cash flow, not
@@ -78,7 +102,10 @@ export default async function Home() {
       // user flagged out of their budget totals (include_in_budget).
       const thisMonthExpenses = transactions.filter(
         (tx) =>
-          tx.amount < 0 && !tx.transfer_group_id && tx.occurred_at >= startOfThisMonth.toISOString()
+          tx.amount < 0 &&
+          !tx.transfer_group_id &&
+          tx.occurred_at >= focusedRange.start.toISOString() &&
+          tx.occurred_at < focusedRange.end.toISOString()
       );
       const toExpenseTx = (tx: Transaction): ExpenseTx => ({
         category: tx.category,
@@ -88,6 +115,28 @@ export default async function Home() {
       spentThisMonth = spendByCategory(thisMonthExpenses.map(toExpenseTx));
 
       dashboardGoals = computeDashboardGoals((goalsResult.data ?? []) as GoalRow[]);
+
+      if (month.needsStart && !budgetsResult.error) {
+        const closingExpenses = transactions.filter(
+          (tx) =>
+            tx.amount < 0 &&
+            !tx.transfer_group_id &&
+            tx.include_in_budget &&
+            tx.occurred_at >= closingRange.start.toISOString() &&
+            tx.occurred_at < closingRange.end.toISOString()
+        );
+        const closingSpend = spendByCategory(closingExpenses.map(toExpenseTx));
+        const categories = (budgetsResult.data ?? []) as BudgetCategoryRow[];
+        const summaries = computeBudgetSummaries(categories, closingSpend);
+        closingSpent = summaries.reduce((sum, row) => sum + row.spentAmount, 0);
+        closingBudgetTotal = summaries.reduce((sum, row) => sum + row.monthlyLimit, 0);
+        overBudgetNames = summaries
+          .filter((row) => row.status === "over-budget")
+          .map((row) => row.displayName);
+        if (categories.length === 0) {
+          closingSpent = Object.values(closingSpend).reduce((sum, value) => sum + value, 0);
+        }
+      }
     }
   }
 
@@ -104,8 +153,18 @@ export default async function Home() {
 
   return (
     <>
-      <DashboardHeader />
-      <DashboardToolbar />
+      <DashboardHeader subtitle={`Working in ${formatMonthLabel(month.focused)}`} />
+      <DashboardToolbar focusedMonth={month.focused} calendarMonth={month.calendar} />
+
+      {month.needsStart ? (
+        <StartMonthCard
+          newMonth={month.suggested}
+          closingMonth={month.closingMonth}
+          spent={closingSpent}
+          budgetTotal={closingBudgetTotal}
+          overBudgetNames={overBudgetNames}
+        />
+      ) : null}
 
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
         {statCards.map((card) => (
@@ -115,7 +174,10 @@ export default async function Home() {
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <MoneyFlowChart data={trend} />
-        <BudgetDonut spentByCategory={spentThisMonth} />
+        <BudgetDonut
+          spentByCategory={spentThisMonth}
+          monthLabel={formatMonthLabel(month.focused, "short")}
+        />
       </div>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">

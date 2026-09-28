@@ -7,7 +7,13 @@ import { Card } from "@/components/ui/card";
 import { colorForCategory } from "@/lib/categories";
 import { formatCurrencyCompact, DISPLAY_CURRENCY } from "@/lib/currency";
 
-export function BudgetDonut({ spentByCategory }: { spentByCategory: Record<string, number> }) {
+export function BudgetDonut({
+  spentByCategory,
+  monthLabel = "this month",
+}: {
+  spentByCategory: Record<string, number>;
+  monthLabel?: string;
+}) {
   const [hoveredIndex, setHoveredIndex] = React.useState<number | null>(null);
 
   const categories = Object.entries(spentByCategory)
@@ -21,14 +27,14 @@ export function BudgetDonut({ spentByCategory }: { spentByCategory: Record<strin
   return (
     <Card className="rounded-3xl border-border/60 p-6 shadow-none">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-bold">Spending this month</h2>
+        <h2 className="text-lg font-bold">Spending in {monthLabel}</h2>
         <span className="flex h-8 w-8 items-center justify-center rounded-full border border-border">
           <ArrowUpRight className="h-4 w-4 text-foreground/60" />
         </span>
       </div>
 
       {categories.length === 0 ? (
-        <p className="mt-6 text-sm text-muted-foreground">No spending recorded yet this month.</p>
+        <p className="mt-6 text-sm text-muted-foreground">No spending recorded yet in {monthLabel}.</p>
       ) : (
         <div className="mt-4 flex flex-col items-center gap-6 sm:flex-row sm:items-start">
           <ul className="w-full space-y-3 text-sm">

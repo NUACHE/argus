@@ -1,30 +1,24 @@
-import { CalendarDays, ArrowUpDown, SlidersHorizontal, ChevronDown } from "lucide-react";
+import { ArrowUpDown, SlidersHorizontal, ChevronDown } from "lucide-react";
 import { AddBudgetDialog } from "@/components/budget/add-budget-dialog";
+import { MonthPicker } from "@/components/month-picker";
 import type { BudgetCategoryRow } from "@/lib/budget-data";
+import type { MonthKey } from "@/lib/month";
 
 export function BudgetToolbar({
   existingNames,
   onAddBudget,
+  focusedMonth,
+  calendarMonth,
 }: {
   existingNames: string[];
   onAddBudget: (budget: BudgetCategoryRow) => void;
+  focusedMonth: MonthKey;
+  calendarMonth: MonthKey;
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-3">
-        <button
-          type="button"
-          aria-label="Calendar"
-          className="flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card hover:bg-accent"
-        >
-          <CalendarDays className="h-4.5 w-4.5 text-foreground/70" />
-        </button>
-        <button
-          type="button"
-          className="flex h-11 items-center rounded-full border border-border bg-card px-5 text-sm font-medium hover:bg-accent"
-        >
-          This month
-        </button>
+        <MonthPicker focused={focusedMonth} calendar={calendarMonth} />
         <button
           type="button"
           aria-label="Sort"

@@ -5,19 +5,25 @@ import { iconForCategory } from "@/lib/categories";
 import { formatCurrency, DISPLAY_CURRENCY } from "@/lib/currency";
 import type { ExpenseRanking } from "@/lib/budget-data";
 
-export function MostExpensesCard({ items }: { items: ExpenseRanking[] }) {
+export function MostExpensesCard({
+  items,
+  monthLabel = "This month",
+}: {
+  items: ExpenseRanking[];
+  monthLabel?: string;
+}) {
   return (
     <Card className="rounded-3xl border-border/60 p-6 shadow-none">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-bold">Most expenses</h2>
         <span className="rounded-full border border-border px-4 py-1.5 text-xs font-medium text-foreground/70">
-          This month
+          {monthLabel}
         </span>
       </div>
 
       {items.length === 0 ? (
         <p className="mt-4 text-sm text-muted-foreground">
-          No expenses recorded yet this month.
+          No expenses recorded yet in {monthLabel}.
         </p>
       ) : (
         <ul className="mt-4 space-y-1">

@@ -43,9 +43,9 @@ export const faqs: FaqItem[] = [
       "Yes. ARGUS uses bank-level 256-bit encryption in transit and at rest, and we never store your bank credentials. You can also enable two-factor authentication under Settings > Security.",
   },
   {
-    question: "How do I set a budget for a category?",
+    question: "How do I start a new month?",
     answer:
-      "Open Budget in the sidebar and select Add new budget. Choose a category, set a monthly limit, and ARGUS will track your spending against it automatically.",
+      "Open the dashboard near the end of the month and choose Start. ARGUS keeps last month's transactions and your budget limits. Spend for the new month starts at zero. You can still flip back to last month with the month control.",
   },
   {
     question: "Can I export my transactions?",

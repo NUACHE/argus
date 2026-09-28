@@ -13,15 +13,20 @@ import {
   computeTopExpenses,
   type BudgetCategoryRow,
 } from "@/lib/budget-data";
+import { formatMonthLabel, type MonthKey } from "@/lib/month";
 
 export function BudgetPageContent({
   initialBudgetCategories,
   spentThisMonth,
   spentPreviousMonth,
+  focusedMonth,
+  calendarMonth,
 }: {
   initialBudgetCategories: BudgetCategoryRow[];
   spentThisMonth: Record<string, number>;
   spentPreviousMonth: Record<string, number>;
+  focusedMonth: MonthKey;
+  calendarMonth: MonthKey;
 }) {
   const [budgetCategories, setBudgetCategories] = React.useState(initialBudgetCategories);
 
@@ -60,7 +65,12 @@ export function BudgetPageContent({
 
   return (
     <>
-      <BudgetToolbar existingNames={existingNames} onAddBudget={addBudget} />
+      <BudgetToolbar
+        existingNames={existingNames}
+        onAddBudget={addBudget}
+        focusedMonth={focusedMonth}
+        calendarMonth={calendarMonth}
+      />
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start">
         <div className="space-y-5">
@@ -80,8 +90,8 @@ export function BudgetPageContent({
         </div>
 
         <div className="space-y-5">
-          <MonthlyBudgetCard totals={monthlyTotals} />
-          <MostExpensesCard items={topExpenses} />
+          <MonthlyBudgetCard totals={monthlyTotals} monthLabel={formatMonthLabel(focusedMonth, "short")} />
+          <MostExpensesCard items={topExpenses} monthLabel={formatMonthLabel(focusedMonth, "short")} />
         </div>
       </div>
     </>
