@@ -9,10 +9,11 @@ import { itemsOn, logKey, type ScheduleItem, type ScheduleLog } from "@/lib/sche
 const EFFORT_CATEGORIES = new Set(["Work", "Project", "Study", "Fitness", "Creative", "Campus"]);
 
 // Thresholds. A full workday plus training and one evening session is
-// already ~11 h, so that's "heavy"; beyond 12.5 h, or no gap at all, is too much.
+// already ~11 h, so that's "heavy"; beyond 12.5 h is too much. A day booked
+// back to back is fine on its own: a block holds its slot even when the task
+// finishes early, so free time is shown but never counts against the day.
 const HEAVY_EFFORT_HOURS = 11;
 const OVERLOADED_EFFORT_HOURS = 12.5;
-const MIN_FREE_HOURS = 0.75;
 const LIGHT_EFFORT_HOURS = 4;
 
 export type LoadLevel = "light" | "balanced" | "heavy" | "overloaded";
@@ -97,12 +98,11 @@ export function dayLoad(dayItems: ScheduleItem[]): DayLoad {
   const reasons: string[] = [];
   for (const [a, b] of overlaps) reasons.push(`“${a.title}” and “${b.title}” overlap`);
   if (effort > HEAVY_EFFORT_HOURS) reasons.push(`${formatHours(effort)} of work, training and study`);
-  if (spans.length > 0 && free < MIN_FREE_HOURS) reasons.push(`only ${formatHours(free)} unscheduled`);
 
   let level: LoadLevel;
-  if (overlaps.length > 0 || effort > OVERLOADED_EFFORT_HOURS || (effort > HEAVY_EFFORT_HOURS && free < 0.25)) {
+  if (overlaps.length > 0 || effort > OVERLOADED_EFFORT_HOURS) {
     level = "overloaded";
-  } else if (effort > HEAVY_EFFORT_HOURS || (spans.length > 0 && free < MIN_FREE_HOURS)) {
+  } else if (effort > HEAVY_EFFORT_HOURS) {
     level = "heavy";
   } else if (effort < LIGHT_EFFORT_HOURS) {
     level = "light";
