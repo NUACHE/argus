@@ -5,7 +5,9 @@ import {
   Gamepad2,
   GraduationCap,
   Heart,
+  Palette,
   Rocket,
+  Users,
   Utensils,
   type LucideIcon,
 } from "lucide-react";
@@ -40,6 +42,8 @@ export const suggestedScheduleCategories = [
   "Fitness",
   "Life",
   "Game",
+  "Social",
+  "Creative",
   "Campus",
 ];
 
@@ -51,6 +55,8 @@ const knownScheduleCategoryColors: Record<string, string> = {
   Fitness: "#e87a30",
   Life: "#b0ae9e",
   Game: "#d45a8a",
+  Social: "#e0575b",
+  Creative: "#d99a1e",
   Campus: "#2a7d6e",
 };
 
@@ -62,6 +68,8 @@ const knownScheduleCategoryIcons: Record<string, LucideIcon> = {
   Fitness: Dumbbell,
   Life: Heart,
   Game: Gamepad2,
+  Social: Users,
+  Creative: Palette,
   Campus: GraduationCap,
 };
 
