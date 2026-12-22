@@ -127,6 +127,12 @@ export function ScheduleItemRow({
         )}
       </div>
 
+      {item.is_flexible && !status && (
+        <span className="hidden shrink-0 rounded-full border border-dashed border-border px-2 py-0.5 text-[11px] text-muted-foreground md:inline-block">
+          Flexible
+        </span>
+      )}
+
       <span
         className="hidden shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold sm:inline-block"
         style={{ backgroundColor: `${color}1f`, color }}

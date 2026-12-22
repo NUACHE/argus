@@ -1,7 +1,8 @@
 import { cn } from "@/lib/utils";
+import { loadLabels, type LoadLevel } from "@/lib/schedule-load";
 import { dayOfWeekFor, fromDateKey, type DateKey } from "@/lib/schedule-data";
 
-export type DayProgress = { rate: number | null; counted: number };
+export type DayProgress = { rate: number | null; counted: number; load?: LoadLevel };
 
 /** Seven dated day buttons, each with a thin bar showing how much of that day got done. */
 export function WeekStrip({
@@ -22,7 +23,8 @@ export function WeekStrip({
       {dates.map((date) => {
         const isSelected = date === selected;
         const isToday = date === today;
-        const { rate } = progress[date] ?? { rate: null };
+        const { rate, load } = progress[date] ?? { rate: null };
+        const flagged = load === "heavy" || load === "overloaded";
         const showBar = date <= today && rate !== null;
 
         return (
@@ -38,8 +40,18 @@ export function WeekStrip({
                 : "text-muted-foreground hover:text-foreground"
             )}
           >
-            <span className="text-[11px] font-medium uppercase tracking-wide">
+            <span className="flex items-center gap-1 text-[11px] font-medium uppercase tracking-wide">
               {dayOfWeekFor(date)}
+              {flagged && (
+                <span
+                  title={loadLabels[load!]}
+                  aria-label={loadLabels[load!]}
+                  className={cn(
+                    "h-1.5 w-1.5 rounded-full",
+                    load === "overloaded" ? "bg-red-500" : "bg-amber-500"
+                  )}
+                />
+              )}
             </span>
             <span
               className={cn(

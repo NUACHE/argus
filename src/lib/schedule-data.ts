@@ -97,10 +97,12 @@ export type ScheduleItem = {
   /** Life goal this block counts toward when marked done (adds `goal_amount`). */
   goal_id: string | null;
   goal_amount: number;
+  /** Can move when the day gets full or the block is missed. */
+  is_flexible: boolean;
 };
 
 export const scheduleItemColumns =
-  "id, day_of_week, start_time, end_time, title, sub, category, date, starts_on, ends_on, rescheduled_from, goal_id, goal_amount";
+  "id, day_of_week, start_time, end_time, title, sub, category, date, starts_on, ends_on, rescheduled_from, goal_id, goal_amount, is_flexible";
 
 /** A goal (life or money) a schedule block can be linked to. */
 export type GoalOption = Pick<Goal, "id" | "name" | "unit" | "kind" | "area">;

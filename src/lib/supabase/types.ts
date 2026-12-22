@@ -176,6 +176,7 @@ export type Database = {
           rescheduled_from: string | null;
           goal_id: string | null;
           goal_amount: number;
+          is_flexible: boolean;
           created_at: string;
         };
         Insert: Partial<Database["public"]["Tables"]["schedule_items"]["Row"]> & {

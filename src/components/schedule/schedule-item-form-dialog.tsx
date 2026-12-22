@@ -26,7 +26,10 @@ import { createClient } from "@/lib/supabase/client";
 import { describeUnexpectedError } from "@/lib/supabase/is-configured";
 import { cn } from "@/lib/utils";
 import { useGoalOptions } from "@/components/schedule/goal-options-context";
+import { useScheduleData } from "@/components/schedule/schedule-context";
+import { clashesWith } from "@/lib/schedule-load";
 import {
+  addDays,
   dayLabels,
   dayOfWeekFor,
   daysOfWeek,
@@ -75,10 +78,16 @@ export function ScheduleItemFormDialog({
   const selectedGoal = goalOptions.find((g) => g.id === goalId) ?? null;
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [flexible, setFlexible] = React.useState(item?.is_flexible ?? false);
+  const { items: scheduleItems } = useScheduleData();
+  // Set when a save would clash with other blocks; saving the same time again confirms.
+  const [clash, setClash] = React.useState<{ key: string; message: string } | null>(null);
 
   React.useEffect(() => {
     if (open) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- re-syncs the pickers to the target item (or the date being viewed) each time this dialog opens
+      setFlexible(item?.is_flexible ?? false);
+      setClash(null);
       setDayOfWeek(item?.day_of_week ?? dayOfWeekFor(date));
       setRepeat(item ? (item.date ? "once" : "weekly") : "weekly");
       setGoalId(item?.goal_id ?? preset?.goalId ?? NO_GOAL);
@@ -114,12 +123,33 @@ export function ScheduleItemFormDialog({
       return;
     }
 
+    // Clash check: the one-off's date, or this weekday in the week being viewed.
+    const checkDate =
+      repeat === "once" ? onceDate : addDays(startOfWeek(date), daysOfWeek.indexOf(dayOfWeek));
+    const clashing = clashesWith(scheduleItems, {
+      id: item?.id,
+      date: checkDate,
+      start_time: `${startTime}:00`,
+      end_time: `${endTime}:00`,
+    });
+    const clashKey = `${checkDate}|${startTime}|${endTime}`;
+    if (clashing.length > 0 && clash?.key !== clashKey) {
+      setClash({
+        key: clashKey,
+        message: `This overlaps ${clashing
+          .map((c) => `“${c.title}” (${c.start_time.slice(0, 5)}–${c.end_time.slice(0, 5)})`)
+          .join(", ")}. Change the time, or save again to keep both.`,
+      });
+      return;
+    }
+
     const when = {
       ...(repeat === "once"
         ? { date: onceDate, day_of_week: dayOfWeekFor(onceDate) }
         : { day_of_week: dayOfWeek }),
       goal_id: linkedGoal,
       goal_amount: goalAmount,
+      is_flexible: flexible,
     };
 
     setLoading(true);
@@ -369,11 +399,48 @@ export function ScheduleItemFormDialog({
             </div>
           )}
 
+          <div className="space-y-1.5">
+            <Label>Can it move?</Label>
+            <div className="flex gap-1 rounded-full bg-secondary p-1">
+              {(
+                [
+                  [false, "Fixed"],
+                  [true, "Flexible"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => setFlexible(value)}
+                  className={cn(
+                    "flex-1 rounded-full py-1.5 text-sm font-medium transition-colors",
+                    flexible === value
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {flexible
+                ? "Can be moved when the day gets full or it's missed."
+                : "Happens at this time: work, meals, worship, routines."}
+            </p>
+          </div>
+
+          {clash && (
+            <p className="rounded-xl border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+              {clash.message}
+            </p>
+          )}
+
           {error && <p className="text-sm text-destructive">{error}</p>}
 
           <DialogFooter>
             <Button type="submit" disabled={loading} className="rounded-full">
-              {loading ? "Saving..." : isEdit ? "Save changes" : "Add block"}
+              {loading ? "Saving..." : clash ? "Save anyway" : isEdit ? "Save changes" : "Add block"}
             </Button>
           </DialogFooter>
         </form>
