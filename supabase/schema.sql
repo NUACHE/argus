@@ -416,6 +416,54 @@ create policy "Users can manage their own schedule day notes"
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
 
+-- Safe to re-run: dated tracking on top of the weekly template.
+--   * `date` set        → a one-off block that only happens on that date
+--                          (day_of_week is kept in sync with it).
+--   * `date` null       → a recurring weekly block, active between
+--                          `starts_on` and `ends_on` (either may be open).
+--     Removing a recurring block "from a date on" sets `ends_on`, so the
+--     history logged against it before that date is kept.
+--   * `rescheduled_from` → the block this one-off was moved from.
+alter table public.schedule_items add column if not exists date date;
+alter table public.schedule_items add column if not exists starts_on date;
+alter table public.schedule_items add column if not exists ends_on date;
+alter table public.schedule_items add column if not exists rescheduled_from uuid
+  references public.schedule_items(id) on delete set null;
+
+create index if not exists schedule_items_user_date_idx
+  on public.schedule_items (user_id, date);
+
+-- What actually happened to a block on a given date. No row = not marked yet.
+-- A "rescheduled" log points at the one-off block it was moved to.
+create table if not exists public.schedule_logs (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  item_id uuid not null references public.schedule_items(id) on delete cascade,
+  date date not null,
+  status text not null check (status in ('done', 'missed', 'skipped', 'rescheduled')),
+  moved_item_id uuid references public.schedule_items(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (item_id, date)
+);
+
+create index if not exists schedule_logs_user_date_idx
+  on public.schedule_logs (user_id, date);
+
+alter table public.schedule_logs enable row level security;
+
+drop policy if exists "Users can manage their own schedule logs" on public.schedule_logs;
+create policy "Users can manage their own schedule logs"
+  on public.schedule_logs for all
+  using (auth.uid() = user_id)
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.schedule_items i
+      where i.id = item_id and i.user_id = auth.uid()
+    )
+  );
+
 -- 9. To-do lists -------------------------------------------------------------
 create table if not exists public.todo_lists (
   id uuid primary key default gen_random_uuid(),
@@ -464,21 +512,31 @@ alter table public.todo_items add column if not exists priority text not null de
 alter table public.todo_items drop constraint if exists todo_items_priority_check;
 alter table public.todo_items add constraint todo_items_priority_check
   check (priority in ('high', 'medium', 'none'));
-alter table public.todo_items add column if not exists sort_order integer not null default 0;
+-- The backfill only runs the first time the column is added — running it on
+-- every re-run would wipe out any manual ordering made since.
+do $$
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'todo_items' and column_name = 'sort_order'
+  ) then
+    alter table public.todo_items add column sort_order integer not null default 0;
 
-with ranked as (
-  select
-    id,
-    row_number() over (
-      partition by list_id, parent_id
-      order by created_at
-    ) - 1 as rn
-  from public.todo_items
-)
-update public.todo_items as items
-set sort_order = ranked.rn
-from ranked
-where items.id = ranked.id;
+    with ranked as (
+      select
+        id,
+        row_number() over (
+          partition by list_id, parent_id
+          order by created_at
+        ) - 1 as rn
+      from public.todo_items
+    )
+    update public.todo_items as items
+    set sort_order = ranked.rn
+    from ranked
+    where items.id = ranked.id;
+  end if;
+end $$;
 
 -- 10. Push notification subscriptions ----------------------------------------------
 -- One row per browser/device that's granted notification permission. The

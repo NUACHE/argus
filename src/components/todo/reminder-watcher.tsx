@@ -67,11 +67,10 @@ export function ReminderWatcher() {
   const [banners, setBanners] = React.useState<DueBanner[]>([]);
   const firedRef = React.useRef(new Set<string>());
   const pendingRef = React.useRef(pending);
-  pendingRef.current = pending;
 
-  const loadPending = React.useCallback(async () => {
-    setPending(await fetchPendingReminders());
-  }, []);
+  React.useEffect(() => {
+    pendingRef.current = pending;
+  }, [pending]);
 
   const fireReminder = React.useCallback(async (item: PendingReminder) => {
     const heard = await playReminderChime();
@@ -107,8 +106,10 @@ export function ReminderWatcher() {
   }, []);
 
   React.useEffect(() => {
-    void loadPending();
-    const onChanged = () => void loadPending();
+    // setPending runs in the promise callback, not synchronously in the effect.
+    const loadPending = () => void fetchPendingReminders().then(setPending);
+    loadPending();
+    const onChanged = () => loadPending();
     window.addEventListener(REMINDERS_CHANGED_EVENT, onChanged);
 
     const onMessage = (event: MessageEvent) => {
@@ -121,7 +122,7 @@ export function ReminderWatcher() {
       window.removeEventListener(REMINDERS_CHANGED_EVENT, onChanged);
       navigator.serviceWorker?.removeEventListener("message", onMessage);
     };
-  }, [loadPending]);
+  }, []);
 
   React.useEffect(() => {
     fireDue();

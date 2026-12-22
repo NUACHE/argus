@@ -160,6 +160,10 @@ export type Database = {
           title: string;
           sub: string | null;
           category: string;
+          date: string | null;
+          starts_on: string | null;
+          ends_on: string | null;
+          rescheduled_from: string | null;
           created_at: string;
         };
         Insert: Partial<Database["public"]["Tables"]["schedule_items"]["Row"]> & {
@@ -184,6 +188,26 @@ export type Database = {
           note: string;
         };
         Update: Partial<Database["public"]["Tables"]["schedule_day_notes"]["Row"]>;
+        Relationships: [];
+      };
+      schedule_logs: {
+        Row: {
+          id: string;
+          user_id: string;
+          item_id: string;
+          date: string;
+          status: "done" | "missed" | "skipped" | "rescheduled";
+          moved_item_id: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: Partial<Database["public"]["Tables"]["schedule_logs"]["Row"]> & {
+          user_id: string;
+          item_id: string;
+          date: string;
+          status: "done" | "missed" | "skipped" | "rescheduled";
+        };
+        Update: Partial<Database["public"]["Tables"]["schedule_logs"]["Row"]>;
         Relationships: [];
       };
       todo_lists: {

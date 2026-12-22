@@ -21,18 +21,27 @@ import {
 } from "@/components/ui/select";
 import { createClient } from "@/lib/supabase/client";
 import { describeUnexpectedError } from "@/lib/supabase/is-configured";
+import { cn } from "@/lib/utils";
 import {
   dayLabels,
+  dayOfWeekFor,
   daysOfWeek,
+  scheduleItemColumns,
+  startOfWeek,
   suggestedScheduleCategories,
+  todayDateKey,
+  type DateKey,
   type DayOfWeek,
   type ScheduleItem,
 } from "@/lib/schedule-data";
 
+type Repeat = "weekly" | "once";
+
 type ScheduleItemFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  day: DayOfWeek;
+  /** The date being viewed — prefills the day (weekly) or the date (one-off). */
+  date: DateKey;
   item?: ScheduleItem;
   onSaved: (item: ScheduleItem) => void;
 };
@@ -40,22 +49,25 @@ type ScheduleItemFormDialogProps = {
 export function ScheduleItemFormDialog({
   open,
   onOpenChange,
-  day,
+  date,
   item,
   onSaved,
 }: ScheduleItemFormDialogProps) {
   const isEdit = Boolean(item);
-  const [dayOfWeek, setDayOfWeek] = React.useState<DayOfWeek>(item?.day_of_week ?? day);
+  const initialRepeat: Repeat = item ? (item.date ? "once" : "weekly") : "weekly";
+  const [repeat, setRepeat] = React.useState<Repeat>(initialRepeat);
+  const [dayOfWeek, setDayOfWeek] = React.useState<DayOfWeek>(item?.day_of_week ?? dayOfWeekFor(date));
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (open) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- re-syncs the day picker to the target item (or the currently open tab) each time this dialog opens
-      setDayOfWeek(item?.day_of_week ?? day);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- re-syncs the pickers to the target item (or the date being viewed) each time this dialog opens
+      setDayOfWeek(item?.day_of_week ?? dayOfWeekFor(date));
+      setRepeat(item ? (item.date ? "once" : "weekly") : "weekly");
       setError(null);
     }
-  }, [open, item, day]);
+  }, [open, item, date]);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -68,11 +80,21 @@ export function ScheduleItemFormDialog({
     const category = String(formData.get("category") || "").trim() || "Life";
     const startTime = String(formData.get("start_time"));
     const endTime = String(formData.get("end_time"));
+    const onceDate = String(formData.get("once_date") || "");
 
     if (startTime >= endTime) {
       setError("End time must be after start time.");
       return;
     }
+    if (repeat === "once" && !onceDate) {
+      setError("Pick the date this block happens on.");
+      return;
+    }
+
+    const when =
+      repeat === "once"
+        ? { date: onceDate, day_of_week: dayOfWeekFor(onceDate) }
+        : { day_of_week: dayOfWeek };
 
     setLoading(true);
     try {
@@ -82,7 +104,7 @@ export function ScheduleItemFormDialog({
         const { data, error: updateError } = await supabase
           .from("schedule_items")
           .update({
-            day_of_week: dayOfWeek,
+            ...when,
             start_time: startTime,
             end_time: endTime,
             title,
@@ -90,7 +112,7 @@ export function ScheduleItemFormDialog({
             category,
           })
           .eq("id", item.id)
-          .select()
+          .select(scheduleItemColumns)
           .single();
 
         if (updateError || !data) {
@@ -112,14 +134,18 @@ export function ScheduleItemFormDialog({
           .from("schedule_items")
           .insert({
             user_id: user.id,
-            day_of_week: dayOfWeek,
+            ...when,
+            // A new weekly block starts from the week being viewed (or
+            // today, if that's earlier), so it doesn't appear in past weeks
+            // as if it had been skipped.
+            ...(repeat === "weekly" ? { starts_on: minDate(startOfWeek(date), todayDateKey()) } : {}),
             start_time: startTime,
             end_time: endTime,
             title,
             sub,
             category,
           })
-          .select()
+          .select(scheduleItemColumns)
           .single();
 
         if (insertError || !data) {
@@ -145,7 +171,11 @@ export function ScheduleItemFormDialog({
         <DialogHeader>
           <DialogTitle>{isEdit ? "Edit block" : "Add block"}</DialogTitle>
           <DialogDescription>
-            {isEdit ? "Update this time block." : "Add a new block to your weekly schedule."}
+            {isEdit
+              ? item?.date
+                ? "Update this one-off block."
+                : "Changes apply to every week this block repeats."
+              : "Add a recurring weekly block, or one for a single date."}
           </DialogDescription>
         </DialogHeader>
 
@@ -166,22 +196,60 @@ export function ScheduleItemFormDialog({
             <Input id="sub" name="sub" defaultValue={item?.sub ?? ""} placeholder="e.g. Coding & review" />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label>Day</Label>
-              <Select value={dayOfWeek} onValueChange={(v) => setDayOfWeek(v as DayOfWeek)}>
-                <SelectTrigger className="h-9 w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {daysOfWeek.map((d) => (
-                    <SelectItem key={d} value={d}>
-                      {dayLabels[d]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+          {!isEdit && (
+            <div className="flex gap-1 rounded-full bg-secondary p-1">
+              {(
+                [
+                  ["weekly", "Repeats weekly"],
+                  ["once", "This date only"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setRepeat(value)}
+                  className={cn(
+                    "flex-1 rounded-full py-1.5 text-sm font-medium transition-colors",
+                    repeat === value
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            {repeat === "weekly" ? (
+              <div className="space-y-1.5">
+                <Label>Every</Label>
+                <Select value={dayOfWeek} onValueChange={(v) => setDayOfWeek(v as DayOfWeek)}>
+                  <SelectTrigger className="h-9 w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {daysOfWeek.map((d) => (
+                      <SelectItem key={d} value={d}>
+                        {dayLabels[d]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <Label htmlFor="once_date">Date</Label>
+                <Input
+                  id="once_date"
+                  name="once_date"
+                  type="date"
+                  defaultValue={item?.date ?? date}
+                  required
+                />
+              </div>
+            )}
             <div className="space-y-1.5">
               <Label htmlFor="category">Category</Label>
               <Input
@@ -234,4 +302,8 @@ export function ScheduleItemFormDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+function minDate(a: DateKey, b: DateKey) {
+  return a < b ? a : b;
 }

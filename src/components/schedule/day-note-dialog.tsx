@@ -88,8 +88,8 @@ export function DayNoteDialog({ open, onOpenChange, day, currentNote, onSaved }:
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Note for {dayLabels[day]}</DialogTitle>
-          <DialogDescription>Shown as a banner above this day&apos;s schedule.</DialogDescription>
+          <DialogTitle>Note for {dayLabels[day]}s</DialogTitle>
+          <DialogDescription>Shown above the schedule every {dayLabels[day]}.</DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
