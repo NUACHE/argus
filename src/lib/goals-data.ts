@@ -73,7 +73,12 @@ export type Goal = {
   target: number;
   current: number;
   target_date: string; // ISO date
+  /** Set for life goals (health / mind / social / work); null for money goals. */
+  area: string | null;
+  start_date: string | null;
 };
+
+export const goalColumns = "id, name, category, kind, unit, target, current, target_date, area, start_date";
 
 export type Contribution = {
   id: string;

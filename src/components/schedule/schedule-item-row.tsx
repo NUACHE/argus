@@ -8,6 +8,7 @@ import {
   MoreHorizontal,
   Pencil,
   RotateCcw,
+  Target,
   Trash2,
   X,
 } from "lucide-react";
@@ -22,6 +23,7 @@ import { ScheduleItemFormDialog } from "@/components/schedule/schedule-item-form
 import { RescheduleDialog } from "@/components/schedule/reschedule-dialog";
 import { DeleteBlockDialog } from "@/components/schedule/delete-block-dialog";
 import { cn } from "@/lib/utils";
+import { useGoalOptions } from "@/components/schedule/goal-options-context";
 import {
   colorForScheduleCategory,
   formatDateShort,
@@ -65,6 +67,7 @@ export function ScheduleItemRow({
   const [deleteOpen, setDeleteOpen] = React.useState(false);
 
   const color = colorForScheduleCategory(item.category);
+  const linkedGoal = useGoalOptions().find((g) => g.id === item.goal_id) ?? null;
   const status = log?.status ?? null;
   const isHighlighted = item.category.toLowerCase() === "project" && !status;
   const settled = status === "skipped" || status === "rescheduled";
@@ -114,6 +117,14 @@ export function ScheduleItemRow({
                   ? `One-off${item.sub ? ` · ${item.sub}` : ""}`
                   : item.sub}
         </p>
+        {linkedGoal && (
+          <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] font-medium text-primary">
+            <Target className="h-3 w-3 shrink-0" />
+            <span className="truncate">
+              {status === "done" ? "Counted toward" : "Counts toward"} {linkedGoal.name}
+            </span>
+          </p>
+        )}
       </div>
 
       <span

@@ -68,7 +68,8 @@ export default async function Home() {
         .order("occurred_at", { ascending: false }),
       supabase
         .from("goals")
-        .select("id, name, kind, unit, target, current, target_date"),
+        .select("id, name, kind, unit, target, current, target_date")
+        .is("area", null), // life goals live on the Goals page, not the money dashboard
       supabase.from("budget_categories").select("id, name, description, monthly_limit"),
     ]);
 

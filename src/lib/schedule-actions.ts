@@ -105,6 +105,8 @@ export async function reschedule(
           title: item.title,
           sub: item.sub,
           category: item.category,
+          goal_id: item.goal_id,
+          goal_amount: item.goal_amount,
           rescheduled_from: item.id,
         })
         .select(scheduleItemColumns)

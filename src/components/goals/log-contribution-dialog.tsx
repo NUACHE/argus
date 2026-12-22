@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { createClient } from "@/lib/supabase/client";
 import { describeUnexpectedError } from "@/lib/supabase/is-configured";
 import { DISPLAY_CURRENCY } from "@/lib/currency";
+import { todayDateKey } from "@/lib/dates";
 import type { Contribution, Goal } from "@/lib/goals-data";
 
 type LogContributionDialogProps = {
@@ -47,6 +48,7 @@ export function LogContributionDialog({
     const form = event.currentTarget;
     const formData = new FormData(form);
     const amount = Number(formData.get("amount"));
+    const day = String(formData.get("date") || "");
 
     if (!amount || amount <= 0) {
       setError("Enter an amount greater than zero.");
@@ -69,7 +71,8 @@ export function LogContributionDialog({
         p_user_id: user.id,
         p_goal_id: goal.id,
         p_amount: amount,
-        p_occurred_at: new Date().toISOString(),
+        // Noon local time keeps the entry on the chosen day in any timezone.
+        p_occurred_at: day ? new Date(`${day}T12:00:00`).toISOString() : new Date().toISOString(),
       });
 
       if (rpcError || !data) {
@@ -109,6 +112,18 @@ export function LogContributionDialog({
               step="0.01"
               placeholder="0"
               autoFocus
+              required
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="contribution-date">Date</Label>
+            <Input
+              id="contribution-date"
+              name="date"
+              type="date"
+              defaultValue={todayDateKey()}
+              max={todayDateKey()}
               required
             />
           </div>

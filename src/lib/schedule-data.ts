@@ -11,9 +11,13 @@ import {
 } from "lucide-react";
 import { colorForCategory } from "@/lib/categories";
 
-export type DayOfWeek = "Mon" | "Tue" | "Wed" | "Thu" | "Fri" | "Sat" | "Sun";
+import {
+  dayOfWeekFor,
+  type DateKey,
+  type DayOfWeek,
+} from "@/lib/dates";
 
-export const daysOfWeek: DayOfWeek[] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+export * from "@/lib/dates";
 
 export const dayLabels: Record<DayOfWeek, string> = {
   Mon: "Monday",
@@ -24,79 +28,6 @@ export const dayLabels: Record<DayOfWeek, string> = {
   Sat: "Saturday",
   Sun: "Sunday",
 };
-
-// ---------------------------------------------------------------------------
-// Dates
-// ---------------------------------------------------------------------------
-// Dates are passed around as local "YYYY-MM-DD" keys — the same shape as a
-// Postgres `date` — so they compare as strings and never drift across
-// timezones the way a Date at midnight UTC would.
-
-export type DateKey = string;
-
-export function toDateKey(date: Date): DateKey {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
-
-export function fromDateKey(key: DateKey): Date {
-  const [y, m, d] = key.split("-").map(Number);
-  return new Date(y, m - 1, d);
-}
-
-export function todayDateKey(): DateKey {
-  return toDateKey(new Date());
-}
-
-export function addDays(key: DateKey, days: number): DateKey {
-  const date = fromDateKey(key);
-  date.setDate(date.getDate() + days);
-  return toDateKey(date);
-}
-
-export function dayOfWeekFor(key: DateKey): DayOfWeek {
-  // getDay(): 0 = Sunday … 6 = Saturday
-  return daysOfWeek[(fromDateKey(key).getDay() + 6) % 7];
-}
-
-/** Monday of the week containing `key`. */
-export function startOfWeek(key: DateKey): DateKey {
-  return addDays(key, -daysOfWeek.indexOf(dayOfWeekFor(key)));
-}
-
-export function weekDates(key: DateKey): DateKey[] {
-  const monday = startOfWeek(key);
-  return daysOfWeek.map((_, i) => addDays(monday, i));
-}
-
-export function formatDateLong(key: DateKey) {
-  return fromDateKey(key).toLocaleDateString("en-GB", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-}
-
-export function formatDateShort(key: DateKey) {
-  return fromDateKey(key).toLocaleDateString("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-  });
-}
-
-export function formatWeekRange(key: DateKey) {
-  const days = weekDates(key);
-  const first = fromDateKey(days[0]);
-  const last = fromDateKey(days[6]);
-  const sameMonth = first.getMonth() === last.getMonth();
-  const start = first.toLocaleDateString("en-GB", sameMonth ? { day: "numeric" } : { day: "numeric", month: "short" });
-  const end = last.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-  return `${start} – ${end}`;
-}
 
 // Categories are free text, same reasoning as Goals — nothing else in the
 // app matches against them, so there's no reason to lock the list down.
@@ -154,10 +85,16 @@ export type ScheduleItem = {
   starts_on: DateKey | null;
   ends_on: DateKey | null;
   rescheduled_from: string | null;
+  /** Life goal this block counts toward when marked done (adds `goal_amount`). */
+  goal_id: string | null;
+  goal_amount: number;
 };
 
 export const scheduleItemColumns =
-  "id, day_of_week, start_time, end_time, title, sub, category, date, starts_on, ends_on, rescheduled_from";
+  "id, day_of_week, start_time, end_time, title, sub, category, date, starts_on, ends_on, rescheduled_from, goal_id, goal_amount";
+
+/** A life goal a schedule block can be linked to. */
+export type GoalOption = { id: string; name: string; unit: string | null };
 
 export type ScheduleStatus = "done" | "missed" | "skipped" | "rescheduled";
 

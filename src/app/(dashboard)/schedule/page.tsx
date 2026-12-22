@@ -7,6 +7,7 @@ import {
   scheduleItemColumns,
   scheduleLogColumns,
   type DayNote,
+  type GoalOption,
   type ScheduleItem,
   type ScheduleLog,
 } from "@/lib/schedule-data";
@@ -27,12 +28,13 @@ export default async function SchedulePage() {
   let items: ScheduleItem[] = [];
   let notes: DayNote[] = [];
   let logs: ScheduleLog[] = [];
+  let goalOptions: GoalOption[] = [];
   let schemaMissing = false;
 
   if (configured) {
     const supabase = await createClient();
 
-    const [itemsResult, notesResult, logsResult] = await Promise.all([
+    const [itemsResult, notesResult, logsResult, goalsResult] = await Promise.all([
       supabase.from("schedule_items").select(scheduleItemColumns),
       supabase.from("schedule_day_notes").select("day_of_week, note"),
       supabase
@@ -40,6 +42,11 @@ export default async function SchedulePage() {
         .select(scheduleLogColumns)
         .gte("date", logRange.from)
         .lte("date", logRange.to),
+      supabase
+        .from("goals")
+        .select("id, name, unit")
+        .not("area", "is", null)
+        .order("name"),
     ]);
 
     if (itemsResult.error || notesResult.error || logsResult.error) {
@@ -48,6 +55,8 @@ export default async function SchedulePage() {
       items = (itemsResult.data ?? []) as ScheduleItem[];
       notes = (notesResult.data ?? []) as DayNote[];
       logs = (logsResult.data ?? []) as ScheduleLog[];
+      // Goal links are optional — if goals can't be read, the schedule still works.
+      goalOptions = goalsResult.error ? [] : ((goalsResult.data ?? []) as GoalOption[]);
     }
   }
 
@@ -60,6 +69,7 @@ export default async function SchedulePage() {
           initialNotes={notes}
           initialLogs={logs}
           initialLogRange={logRange}
+          goalOptions={goalOptions}
         />
       ) : (
         <SupabaseSetupNotice reason={configured ? "schema-missing" : "unconfigured"} />

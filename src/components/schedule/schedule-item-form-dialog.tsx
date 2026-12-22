@@ -22,6 +22,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { describeUnexpectedError } from "@/lib/supabase/is-configured";
 import { cn } from "@/lib/utils";
+import { useGoalOptions } from "@/components/schedule/goal-options-context";
 import {
   dayLabels,
   dayOfWeekFor,
@@ -36,6 +37,8 @@ import {
 } from "@/lib/schedule-data";
 
 type Repeat = "weekly" | "once";
+
+const NO_GOAL = "none";
 
 type ScheduleItemFormDialogProps = {
   open: boolean;
@@ -57,6 +60,8 @@ export function ScheduleItemFormDialog({
   const initialRepeat: Repeat = item ? (item.date ? "once" : "weekly") : "weekly";
   const [repeat, setRepeat] = React.useState<Repeat>(initialRepeat);
   const [dayOfWeek, setDayOfWeek] = React.useState<DayOfWeek>(item?.day_of_week ?? dayOfWeekFor(date));
+  const goalOptions = useGoalOptions();
+  const [goalId, setGoalId] = React.useState<string>(item?.goal_id ?? NO_GOAL);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -65,6 +70,7 @@ export function ScheduleItemFormDialog({
       // eslint-disable-next-line react-hooks/set-state-in-effect -- re-syncs the pickers to the target item (or the date being viewed) each time this dialog opens
       setDayOfWeek(item?.day_of_week ?? dayOfWeekFor(date));
       setRepeat(item ? (item.date ? "once" : "weekly") : "weekly");
+      setGoalId(item?.goal_id ?? NO_GOAL);
       setError(null);
     }
   }, [open, item, date]);
@@ -81,9 +87,15 @@ export function ScheduleItemFormDialog({
     const startTime = String(formData.get("start_time"));
     const endTime = String(formData.get("end_time"));
     const onceDate = String(formData.get("once_date") || "");
+    const linkedGoal = goalId === NO_GOAL ? null : goalId;
+    const goalAmount = linkedGoal ? Number(formData.get("goal_amount") || 1) : 1;
 
     if (startTime >= endTime) {
       setError("End time must be after start time.");
+      return;
+    }
+    if (linkedGoal && !(goalAmount > 0)) {
+      setError("The amount added to the goal must be more than zero.");
       return;
     }
     if (repeat === "once" && !onceDate) {
@@ -91,10 +103,13 @@ export function ScheduleItemFormDialog({
       return;
     }
 
-    const when =
-      repeat === "once"
+    const when = {
+      ...(repeat === "once"
         ? { date: onceDate, day_of_week: dayOfWeekFor(onceDate) }
-        : { day_of_week: dayOfWeek };
+        : { day_of_week: dayOfWeek }),
+      goal_id: linkedGoal,
+      goal_amount: goalAmount,
+    };
 
     setLoading(true);
     try {
@@ -290,6 +305,42 @@ export function ScheduleItemFormDialog({
               />
             </div>
           </div>
+
+          {goalOptions.length > 0 && (
+            <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-3">
+              <div className="space-y-1.5">
+                <Label>Counts toward goal</Label>
+                <Select value={goalId} onValueChange={setGoalId}>
+                  <SelectTrigger className="h-9 w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_GOAL}>No goal</SelectItem>
+                    {goalOptions.map((g) => (
+                      <SelectItem key={g.id} value={g.id}>
+                        {g.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              {goalId !== NO_GOAL && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="goal_amount" className="truncate">
+                    Adds ({goalOptions.find((g) => g.id === goalId)?.unit ?? "units"})
+                  </Label>
+                  <Input
+                    id="goal_amount"
+                    name="goal_amount"
+                    type="number"
+                    min="0"
+                    step="any"
+                    defaultValue={item?.goal_amount ?? 1}
+                  />
+                </div>
+              )}
+            </div>
+          )}
 
           {error && <p className="text-sm text-destructive">{error}</p>}
 

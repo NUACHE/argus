@@ -120,6 +120,8 @@ export type Database = {
           target: number;
           current: number;
           target_date: string;
+          area: string | null;
+          start_date: string | null;
           created_at: string;
         };
         Insert: Partial<Database["public"]["Tables"]["goals"]["Row"]> & {
@@ -140,6 +142,7 @@ export type Database = {
           goal_id: string;
           amount: number;
           occurred_at: string;
+          schedule_log_id: string | null;
           created_at: string;
         };
         Insert: Partial<Database["public"]["Tables"]["goal_contributions"]["Row"]> & {
@@ -164,6 +167,8 @@ export type Database = {
           starts_on: string | null;
           ends_on: string | null;
           rescheduled_from: string | null;
+          goal_id: string | null;
+          goal_amount: number;
           created_at: string;
         };
         Insert: Partial<Database["public"]["Tables"]["schedule_items"]["Row"]> & {
