@@ -1,12 +1,17 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
-import { CalendarPlus, PiggyBank, Target } from "lucide-react";
+import { CalendarPlus, Flag, PiggyBank, Target } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { formatGoalAmount, type Goal } from "@/lib/goals-data";
-import { formatAmount, isLifeGoal, lifeAreaByKey } from "@/lib/life-goals";
-import type { GoalWeekSummary } from "@/lib/schedule-goals";
+import { formatAmount } from "@/lib/life-goals";
+import { fromDateKey } from "@/lib/dates";
+import { colorForGoal, type GoalWeekSummary } from "@/lib/schedule-goals";
+
+// Enough to cover the top priorities without turning the panel into the whole plan.
+const VISIBLE = 8;
 
 function amount(goal: Goal, value: number) {
   return goal.kind === "money" ? formatGoalAmount(goal, value) : `${formatAmount(value)} ${goal.unit ?? ""}`.trim();
@@ -25,8 +30,10 @@ export function GoalsWeekPanel({
   isCurrentWeek: boolean;
   onSchedule: (goal: Goal) => void;
 }) {
-  const life = summaries.filter((s) => s.period === "week");
-  const money = summaries.filter((s) => s.period === "month");
+  const [showAll, setShowAll] = React.useState(false);
+  const visible = showAll ? summaries : summaries.slice(0, VISIBLE);
+  const life = visible.filter((s) => s.period !== "month");
+  const money = visible.filter((s) => s.period === "month");
 
   return (
     <Card className="rounded-3xl border-border/60 p-5 shadow-none">
@@ -55,7 +62,7 @@ export function GoalsWeekPanel({
             </ul>
           )}
           {money.length > 0 && (
-            <div>
+            <div className={life.length > 0 ? "border-t border-border/60 pt-4" : undefined}>
               <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 <PiggyBank className="h-3.5 w-3.5" />
                 Money · this month
@@ -67,6 +74,15 @@ export function GoalsWeekPanel({
               </ul>
             </div>
           )}
+          {summaries.length > VISIBLE && (
+            <button
+              type="button"
+              onClick={() => setShowAll((v) => !v)}
+              className="text-xs font-medium text-muted-foreground hover:text-foreground"
+            >
+              {showAll ? "Show top priorities only" : `Show all ${summaries.length} goals`}
+            </button>
+          )}
         </div>
       )}
     </Card>
@@ -75,7 +91,31 @@ export function GoalsWeekPanel({
 
 function GoalLine({ summary, onSchedule }: { summary: GoalWeekSummary; onSchedule: (goal: Goal) => void }) {
   const { goal, logged, target, planned, plannedBlocks } = summary;
-  const color = isLifeGoal(goal) ? lifeAreaByKey[goal.area].color : "#16a34a";
+  const color = colorForGoal(goal);
+
+  if (summary.period === "milestones") {
+    return (
+      <li>
+        <p className="flex min-w-0 items-center gap-1.5 text-sm font-semibold">
+          <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+          <span className="truncate">{goal.name}</span>
+        </p>
+        <ul className="mt-1 space-y-0.5 pl-3.5">
+          {summary.dueMilestones.slice(0, 2).map((m) => (
+            <li key={m.id} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Flag className="h-3 w-3 shrink-0" />
+              <span className="truncate">{m.title}</span>
+              {m.due_date && (
+                <span className="shrink-0">
+                  · {fromDateKey(m.due_date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </li>
+    );
+  }
   const ratio = target > 0 ? Math.min(1, logged / target) : 1;
   const met = logged >= target;
   // Only flag a shortfall the schedule could fix: some is planned, but less than needed.

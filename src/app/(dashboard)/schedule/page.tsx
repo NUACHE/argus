@@ -2,7 +2,15 @@ import { DashboardHeader } from "@/components/dashboard/dashboard-header";
 import { SupabaseSetupNotice } from "@/components/supabase-setup-notice";
 import { SchedulePageContent } from "@/components/schedule/schedule-page-content";
 import { createClient } from "@/lib/supabase/server";
-import { contributionColumns, goalColumns, type Contribution, type Goal } from "@/lib/goals-data";
+import {
+  contributionColumns,
+  goalColumns,
+  milestoneColumns,
+  type Contribution,
+  type Goal,
+  type Milestone,
+} from "@/lib/goals-data";
+import { toAreaPriorities, type AreaPriorities } from "@/lib/life-goals";
 import {
   addDays,
   scheduleItemColumns,
@@ -30,12 +38,15 @@ export default async function SchedulePage() {
   let logs: ScheduleLog[] = [];
   let goals: Goal[] = [];
   let contributions: Contribution[] = [];
+  let milestones: Milestone[] = [];
+  let areaPriorities: AreaPriorities = {};
   let schemaMissing = false;
 
   if (configured) {
     const supabase = await createClient();
 
-    const [itemsResult, notesResult, logsResult, goalsResult, contributionsResult] = await Promise.all([
+    const [itemsResult, notesResult, logsResult, goalsResult, contributionsResult, milestonesResult, areasResult] =
+      await Promise.all([
       supabase.from("schedule_items").select(scheduleItemColumns),
       supabase.from("schedule_day_notes").select("day_of_week, note"),
       supabase
@@ -49,6 +60,8 @@ export default async function SchedulePage() {
         .select(contributionColumns)
         .gte("occurred_at", `${logRange.from}T00:00:00Z`)
         .lte("occurred_at", `${logRange.to}T23:59:59Z`),
+      supabase.from("goal_milestones").select(milestoneColumns),
+      supabase.from("life_area_settings").select("area, priority"),
     ]);
 
     if (itemsResult.error || notesResult.error || logsResult.error) {
@@ -61,6 +74,8 @@ export default async function SchedulePage() {
       if (!goalsResult.error && !contributionsResult.error) {
         goals = (goalsResult.data ?? []) as Goal[];
         contributions = (contributionsResult.data ?? []) as Contribution[];
+        milestones = (milestonesResult.data ?? []) as Milestone[];
+        areaPriorities = toAreaPriorities(areasResult.data ?? []);
       }
     }
   }
@@ -76,6 +91,8 @@ export default async function SchedulePage() {
           initialLogRange={logRange}
           initialGoals={goals}
           initialContributions={contributions}
+          milestones={milestones}
+          areaPriorities={areaPriorities}
         />
       ) : (
         <SupabaseSetupNotice reason={configured ? "schema-missing" : "unconfigured"} />

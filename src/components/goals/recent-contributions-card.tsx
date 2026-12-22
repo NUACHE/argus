@@ -42,12 +42,21 @@ export function RecentContributionsCard({
                   </span>
                   <div className="leading-tight">
                     <p className="font-bold">{goal.name}</p>
-                    <p className="text-sm text-muted-foreground">{formatRelativeDate(c.occurred_at)}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {formatRelativeDate(c.occurred_at)}
+                      {c.type !== "contribution" && ` · ${c.type === "return" ? "Return" : "Withdrawal"}`}
+                    </p>
                   </div>
                 </div>
 
-                <span className="text-sm font-semibold text-success">
-                  {formatContributionAmount(goal, c.amount)}
+                <span
+                  className={
+                    c.type === "withdrawal"
+                      ? "text-sm font-semibold text-destructive"
+                      : "text-sm font-semibold text-success"
+                  }
+                >
+                  {formatContributionAmount(goal, c.amount, c.type)}
                 </span>
               </li>
             );

@@ -19,6 +19,7 @@ import {
   formatGoalAmount,
   iconForGoalCategory,
   goalPercent,
+  signedAmount,
   type Contribution,
   type Goal,
 } from "@/lib/goals-data";
@@ -124,7 +125,7 @@ export function GoalRow({
         onOpenChange={setLogOpen}
         goal={goal}
         onLogged={(contribution) => {
-          onUpdated({ ...goal, current: goal.current + contribution.amount });
+          onUpdated({ ...goal, current: goal.current + signedAmount(contribution) });
           onLogged(contribution);
         }}
       />

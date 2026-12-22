@@ -1,12 +1,17 @@
 import { DashboardHeader } from "@/components/dashboard/dashboard-header";
 import { SupabaseSetupNotice } from "@/components/supabase-setup-notice";
 import { GoalsPageContent } from "@/components/goals/goals-page-content";
-import { createClient } from "@/lib/supabase/server";
-import { goalColumns, type Contribution, type Goal } from "@/lib/goals-data";
 import type { LinkedBlock } from "@/components/goals/life-goal-card";
-
-const RECENT_CONTRIBUTIONS_LIMIT = 8;
-const contributionColumns = "id, goal_id, amount, occurred_at";
+import { createClient } from "@/lib/supabase/server";
+import {
+  contributionColumns,
+  goalColumns,
+  milestoneColumns,
+  type Contribution,
+  type Goal,
+  type Milestone,
+} from "@/lib/goals-data";
+import { toAreaPriorities, type AreaPriorities } from "@/lib/life-goals";
 
 export default async function GoalsPage() {
   const configured = Boolean(
@@ -14,67 +19,55 @@ export default async function GoalsPage() {
   );
 
   let goals: Goal[] = [];
-  let moneyContributions: Contribution[] = [];
-  let lifeContributions: Contribution[] = [];
+  let contributions: Contribution[] = [];
+  let milestones: Milestone[] = [];
   let linkedBlocks: LinkedBlock[] = [];
+  let areaPriorities: AreaPriorities = {};
   let schemaMissing = false;
 
   if (configured) {
     const supabase = await createClient();
 
-    const goalsResult = await supabase
-      .from("goals")
-      .select(goalColumns)
-      .order("target_date", { ascending: true });
+    // Every contribution is loaded: the period breakdowns need the full
+    // history, and one person's year of entries is small.
+    const [goalsResult, contributionsResult, milestonesResult, blocksResult, areasResult] = await Promise.all([
+      supabase.from("goals").select(goalColumns).order("target_date", { ascending: true }),
+      supabase.from("goal_contributions").select(contributionColumns),
+      supabase.from("goal_milestones").select(milestoneColumns),
+      supabase
+        .from("schedule_items")
+        .select("id, title, day_of_week, date, ends_on, goal_id, goal_amount")
+        .not("goal_id", "is", null),
+      supabase.from("life_area_settings").select("area, priority"),
+    ]);
 
-    if (goalsResult.error) {
+    if (
+      goalsResult.error ||
+      contributionsResult.error ||
+      milestonesResult.error ||
+      blocksResult.error ||
+      areasResult.error
+    ) {
       schemaMissing = true;
     } else {
       goals = (goalsResult.data ?? []) as Goal[];
-      const moneyIds = goals.filter((g) => !g.area).map((g) => g.id);
-      const lifeIds = goals.filter((g) => g.area).map((g) => g.id);
-
-      // Life goals need every contribution (for the period breakdown); money
-      // goals only show the latest few.
-      const [moneyResult, lifeResult, blocksResult] = await Promise.all([
-        moneyIds.length
-          ? supabase
-              .from("goal_contributions")
-              .select(contributionColumns)
-              .in("goal_id", moneyIds)
-              .order("occurred_at", { ascending: false })
-              .limit(RECENT_CONTRIBUTIONS_LIMIT)
-          : null,
-        lifeIds.length
-          ? supabase.from("goal_contributions").select(contributionColumns).in("goal_id", lifeIds)
-          : null,
-        lifeIds.length
-          ? supabase
-              .from("schedule_items")
-              .select("id, title, day_of_week, date, ends_on, goal_id, goal_amount")
-              .in("goal_id", lifeIds)
-          : null,
-      ]);
-
-      if (moneyResult?.error || lifeResult?.error || blocksResult?.error) {
-        schemaMissing = true;
-      } else {
-        moneyContributions = (moneyResult?.data ?? []) as Contribution[];
-        lifeContributions = (lifeResult?.data ?? []) as Contribution[];
-        linkedBlocks = (blocksResult?.data ?? []) as LinkedBlock[];
-      }
+      contributions = (contributionsResult.data ?? []) as Contribution[];
+      milestones = (milestonesResult.data ?? []) as Milestone[];
+      linkedBlocks = (blocksResult.data ?? []) as LinkedBlock[];
+      areaPriorities = toAreaPriorities(areasResult.data ?? []);
     }
   }
 
   return (
     <>
-      <DashboardHeader title="Goals" subtitle="Yearly targets, broken down and paced" />
+      <DashboardHeader title="Goals" subtitle="Your life plan: areas, goals, milestones and pace" />
       {configured && !schemaMissing ? (
         <GoalsPageContent
           initialGoals={goals}
-          initialContributions={moneyContributions}
-          initialLifeContributions={lifeContributions}
+          initialContributions={contributions}
+          initialMilestones={milestones}
           linkedBlocks={linkedBlocks}
+          areaPriorities={areaPriorities}
         />
       ) : (
         <SupabaseSetupNotice reason={configured ? "schema-missing" : "unconfigured"} />

@@ -16,7 +16,8 @@ import {
   ScheduleItemFormDialog,
   type SchedulePreset,
 } from "@/components/schedule/schedule-item-form-dialog";
-import type { Contribution, Goal } from "@/lib/goals-data";
+import type { Contribution, Goal, Milestone } from "@/lib/goals-data";
+import type { AreaPriorities } from "@/lib/life-goals";
 import {
   goalDataRange,
   scheduleCategoryForGoal,
@@ -56,6 +57,8 @@ export function SchedulePageContent({
   initialLogRange,
   initialGoals,
   initialContributions,
+  milestones,
+  areaPriorities,
 }: {
   initialItems: ScheduleItem[];
   initialNotes: DayNote[];
@@ -64,6 +67,8 @@ export function SchedulePageContent({
   initialLogRange: { from: DateKey; to: DateKey };
   initialGoals: Goal[];
   initialContributions: Contribution[];
+  milestones: Milestone[];
+  areaPriorities: AreaPriorities;
 }) {
   const today = useToday();
   const [picked, setPicked] = React.useState<DateKey | null>(null);
@@ -237,6 +242,8 @@ export function SchedulePageContent({
   const goalSummaries = summarizeGoalsForWeek({
     goals,
     contributions,
+    milestones,
+    areaPriorities,
     items,
     logs: logIndex,
     weekDates: dates,

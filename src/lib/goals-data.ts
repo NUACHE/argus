@@ -62,7 +62,10 @@ export function iconForGoalCategory(category: string): LucideIcon {
   return knownGoalCategoryIcons[category] ?? MoreHorizontal;
 }
 
-export type GoalKind = "money" | "count";
+export type GoalKind = "money" | "count" | "milestones";
+export type GoalPriority = "high" | "medium" | "low";
+export type GoalStatus = "active" | "paused" | "completed" | "dropped";
+export type ContributionType = "contribution" | "return" | "withdrawal";
 
 export type Goal = {
   id: string;
@@ -73,21 +76,43 @@ export type Goal = {
   target: number;
   current: number;
   target_date: string; // ISO date
-  /** Set for life goals (health / mind / social / work); null for money goals. */
+  /** Life area key (see lib/life-goals). Legacy rows may be null → treated as finance. */
   area: string | null;
   start_date: string | null;
+  description: string | null;
+  notes: string | null;
+  priority: GoalPriority;
+  status: GoalStatus;
 };
 
-export const contributionColumns = "id, goal_id, amount, occurred_at";
+export type Milestone = {
+  id: string;
+  goal_id: string;
+  title: string;
+  due_date: string | null;
+  done_at: string | null;
+  sort_order: number;
+};
 
-export const goalColumns = "id, name, category, kind, unit, target, current, target_date, area, start_date";
+export const milestoneColumns = "id, goal_id, title, due_date, done_at, sort_order";
+
+export const contributionColumns = "id, goal_id, amount, occurred_at, type";
+
+export const goalColumns =
+  "id, name, category, kind, unit, target, current, target_date, area, start_date, description, notes, priority, status";
 
 export type Contribution = {
   id: string;
   goal_id: string;
   amount: number;
   occurred_at: string;
+  type: ContributionType;
 };
+
+/** How an entry moves the goal: withdrawals subtract, everything else adds. */
+export function signedAmount(c: Pick<Contribution, "amount" | "type">) {
+  return c.type === "withdrawal" ? -c.amount : c.amount;
+}
 
 export function goalPercent(goal: Pick<Goal, "target" | "current">) {
   if (goal.target <= 0) return 0;
@@ -140,8 +165,12 @@ export function formatRelativeDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-export function formatContributionAmount(goal: Pick<Goal, "kind" | "unit">, amount: number) {
-  return `+${formatGoalAmount(goal, amount)}`;
+export function formatContributionAmount(
+  goal: Pick<Goal, "kind" | "unit">,
+  amount: number,
+  type: ContributionType = "contribution"
+) {
+  return `${type === "withdrawal" ? "−" : "+"}${formatGoalAmount(goal, amount)}`;
 }
 
 export type GoalsSummary = {

@@ -95,6 +95,9 @@ export function GoalFormDialog({ open, onOpenChange, goal, onSaved }: GoalFormDi
             target,
             current,
             target_date: targetDate,
+            // Savings goals sit in the Finance area of the life plan.
+            area: "finance",
+            start_date: new Date().toISOString().slice(0, 10),
           })
           .select()
           .single();

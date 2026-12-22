@@ -122,6 +122,10 @@ export type Database = {
           target_date: string;
           area: string | null;
           start_date: string | null;
+          description: string | null;
+          notes: string | null;
+          priority: "high" | "medium" | "low";
+          status: "active" | "paused" | "completed" | "dropped";
           created_at: string;
         };
         Insert: Partial<Database["public"]["Tables"]["goals"]["Row"]> & {
@@ -143,6 +147,7 @@ export type Database = {
           amount: number;
           occurred_at: string;
           schedule_log_id: string | null;
+          type: "contribution" | "return" | "withdrawal";
           created_at: string;
         };
         Insert: Partial<Database["public"]["Tables"]["goal_contributions"]["Row"]> & {
@@ -193,6 +198,40 @@ export type Database = {
           note: string;
         };
         Update: Partial<Database["public"]["Tables"]["schedule_day_notes"]["Row"]>;
+        Relationships: [];
+      };
+      goal_milestones: {
+        Row: {
+          id: string;
+          user_id: string;
+          goal_id: string;
+          title: string;
+          due_date: string | null;
+          done_at: string | null;
+          sort_order: number;
+          created_at: string;
+        };
+        Insert: Partial<Database["public"]["Tables"]["goal_milestones"]["Row"]> & {
+          user_id: string;
+          goal_id: string;
+          title: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["goal_milestones"]["Row"]>;
+        Relationships: [];
+      };
+      life_area_settings: {
+        Row: {
+          user_id: string;
+          area: string;
+          priority: "high" | "medium" | "low" | "paused";
+          updated_at: string;
+        };
+        Insert: Partial<Database["public"]["Tables"]["life_area_settings"]["Row"]> & {
+          user_id: string;
+          area: string;
+          priority: "high" | "medium" | "low" | "paused";
+        };
+        Update: Partial<Database["public"]["Tables"]["life_area_settings"]["Row"]>;
         Relationships: [];
       };
       schedule_logs: {
@@ -326,6 +365,7 @@ export type Database = {
           p_goal_id: string;
           p_amount: number;
           p_occurred_at?: string;
+          p_type?: "contribution" | "return" | "withdrawal";
         };
         Returns: Database["public"]["Tables"]["goal_contributions"]["Row"];
       };

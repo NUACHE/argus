@@ -2,15 +2,28 @@
 // what each goal needs this period, what's been logged, and how much the
 // schedule actually plans for it (linked blocks that week).
 
-import { dateKeyOf, fromDateKey, toDateKey, type DateKey } from "@/lib/dates";
-import type { Contribution, Goal } from "@/lib/goals-data";
-import { currentWeekTarget, isLifeGoal, type LifeArea } from "@/lib/life-goals";
+import { fromDateKey, toDateKey, type DateKey } from "@/lib/dates";
+import type { Contribution, Goal, Milestone } from "@/lib/goals-data";
+import {
+  asLifeGoal,
+  currentWeekTarget,
+  goalPriorityRank,
+  lifeAreaByKey,
+  sortAreas,
+  sumLogged,
+  withMilestoneProgress,
+  type AreaPriority,
+  type LifeArea,
+} from "@/lib/life-goals";
 import { itemsOn, logKey, type ScheduleItem, type ScheduleLog } from "@/lib/schedule-data";
 
 export type GoalWeekSummary = {
   goal: Goal;
-  /** Life goals are tracked per week, money goals per month. */
-  period: "week" | "month";
+  area: LifeArea;
+  /** Count goals are tracked per week, money goals per month, milestone goals by what's due this month. */
+  period: "week" | "month" | "milestones";
+  /** Milestone goals: unfinished milestones due by the end of the viewed month. */
+  dueMilestones: Milestone[];
   logged: number;
   /** What this period needs to stay on an even pace. */
   target: number;
@@ -35,16 +48,6 @@ export function goalDataRange(weekDates: DateKey[], selected: DateKey) {
   return { from, to };
 }
 
-function sumBetween(contributions: Contribution[], goalId: string, from: DateKey, to: DateKey) {
-  let total = 0;
-  for (const c of contributions) {
-    if (c.goal_id !== goalId) continue;
-    const day = dateKeyOf(c.occurred_at);
-    if (day >= from && day <= to) total += c.amount;
-  }
-  return total;
-}
-
 function monthsInclusive(from: DateKey, to: DateKey) {
   const a = fromDateKey(from);
   const b = fromDateKey(to);
@@ -54,6 +57,8 @@ function monthsInclusive(from: DateKey, to: DateKey) {
 export function summarizeGoalsForWeek({
   goals,
   contributions,
+  milestones,
+  areaPriorities,
   items,
   logs,
   weekDates,
@@ -61,6 +66,8 @@ export function summarizeGoalsForWeek({
 }: {
   goals: Goal[];
   contributions: Contribution[];
+  milestones: Milestone[];
+  areaPriorities: Partial<Record<LifeArea, AreaPriority>>;
   items: ScheduleItem[];
   logs: Map<string, ScheduleLog>;
   weekDates: DateKey[];
@@ -83,51 +90,65 @@ export function summarizeGoalsForWeek({
     }
   }
 
+  const areaOrder = new Map(sortAreas(areaPriorities).map(({ area, priority }, i) => [area.key, { i, priority }]));
+  const month = monthBounds(selected);
   const summaries: GoalWeekSummary[] = [];
-  for (const goal of goals) {
-    if (goal.current >= goal.target) continue;
-    const plan = planned.get(goal.id) ?? { amount: 0, blocks: 0 };
 
-    if (isLifeGoal(goal)) {
-      if (goal.start_date > sunday || goal.target_date < monday) continue;
-      const ref = monday < goal.start_date ? goal.start_date : monday;
-      const week = currentWeekTarget(goal, contributions, ref);
-      if (!week) continue;
-      summaries.push({
-        goal,
-        period: "week",
-        logged: week.logged,
-        target: week.target,
-        planned: plan.amount,
-        plannedBlocks: plan.blocks,
-      });
-    } else {
-      if (goal.target_date < monday) continue;
-      const month = monthBounds(selected);
-      const loggedThisMonth = sumBetween(contributions, goal.id, month.start, month.end);
+  for (const raw of goals) {
+    const goal = withMilestoneProgress(asLifeGoal(raw), milestones);
+    if (goal.status !== "active") continue;
+    if (areaOrder.get(goal.area)?.priority === "paused") continue;
+    if (goal.kind !== "milestones" && goal.current >= goal.target) continue;
+    if (goal.start_date > sunday || goal.target_date < monday) continue;
+    const plan = planned.get(goal.id) ?? { amount: 0, blocks: 0 };
+    const base = { goal, area: goal.area, planned: plan.amount, plannedBlocks: plan.blocks, dueMilestones: [] };
+
+    if (goal.kind === "milestones") {
+      const due = milestones
+        .filter((m) => m.goal_id === goal.id && !m.done_at && m.due_date && m.due_date <= month.end)
+        .sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? ""));
+      if (due.length === 0) continue;
+      summaries.push({ ...base, period: "milestones", dueMilestones: due, logged: 0, target: due.length });
+    } else if (goal.kind === "money") {
+      const loggedThisMonth = sumLogged(contributions, goal.id, month.start, month.end);
       // What was left at the start of this month, spread over the months remaining.
       const remainingAtMonthStart = Math.max(0, goal.target - goal.current + loggedThisMonth);
       const months = monthsInclusive(month.start, goal.target_date < month.start ? month.start : goal.target_date);
       summaries.push({
-        goal,
+        ...base,
         period: "month",
         logged: loggedThisMonth,
         target: Math.ceil(remainingAtMonthStart / months),
-        planned: plan.amount,
-        plannedBlocks: plan.blocks,
       });
+    } else {
+      const ref = monday < goal.start_date ? goal.start_date : monday;
+      const week = currentWeekTarget(goal, contributions, ref);
+      if (!week) continue;
+      summaries.push({ ...base, period: "week", logged: week.logged, target: week.target });
     }
   }
-  return summaries;
+
+  // Highest-priority areas first, then the goal's own priority.
+  return summaries.sort(
+    (a, b) =>
+      (areaOrder.get(a.area)?.i ?? 99) - (areaOrder.get(b.area)?.i ?? 99) ||
+      goalPriorityRank[a.goal.priority] - goalPriorityRank[b.goal.priority]
+  );
 }
 
 /** Which schedule category a new block for this goal should default to. */
 export function scheduleCategoryForGoal(goal: Goal) {
-  const byArea: Record<LifeArea, string> = {
+  const byArea: Partial<Record<LifeArea, string>> = {
     health: "Fitness",
-    mind: "Study",
-    social: "Life",
-    work: "Work",
+    intellect: "Study",
+    language: "Study",
+    career: "Work",
+    creativity: "Project",
+    music: "Game",
   };
-  return goal.area ? (byArea[goal.area as LifeArea] ?? "Life") : "Life";
+  return byArea[asLifeGoal(goal).area] ?? "Life";
+}
+
+export function colorForGoal(goal: Goal) {
+  return lifeAreaByKey[asLifeGoal(goal).area].color;
 }

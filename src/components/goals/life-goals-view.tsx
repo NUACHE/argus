@@ -4,169 +4,229 @@ import * as React from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { LifeGoalCard, type LinkedBlock } from "@/components/goals/life-goal-card";
 import { LifeGoalFormDialog } from "@/components/goals/life-goal-form-dialog";
+import { cn } from "@/lib/utils";
+import { createClient } from "@/lib/supabase/client";
+import { describeUnexpectedError } from "@/lib/supabase/is-configured";
 import { useToday } from "@/lib/use-today";
 import { fromDateKey } from "@/lib/dates";
-import type { Contribution, Goal } from "@/lib/goals-data";
+import type { Contribution, Goal, Milestone } from "@/lib/goals-data";
 import {
+  areaPriorityLabels,
+  asLifeGoal,
   defaultGoalRange,
-  lifeAreas,
+  goalPriorityRank,
   paceStatus,
+  sortAreas,
+  withMilestoneProgress,
+  type AreaPriorities,
+  type AreaPriority,
   type LifeArea,
-  type LifeGoal,
 } from "@/lib/life-goals";
 
+const priorityDot: Record<AreaPriority, string> = {
+  high: "bg-primary",
+  medium: "bg-foreground/40",
+  low: "bg-foreground/15",
+  paused: "border border-foreground/30 bg-transparent",
+};
+
 export function LifeGoalsView({
-  goals,
+  goals: rawGoals,
   contributions,
+  milestones,
   linkedBlocks,
+  areaPriorities: initialPriorities,
   onSaved,
   onDeleted,
   onLogged,
+  onMilestonesChange,
 }: {
-  goals: LifeGoal[];
+  goals: Goal[];
   contributions: Contribution[];
+  milestones: Milestone[];
   linkedBlocks: LinkedBlock[];
+  areaPriorities: AreaPriorities;
   onSaved: (goal: Goal) => void;
   onDeleted: (id: string) => void;
   onLogged: (contribution: Contribution) => void;
+  onMilestonesChange: (goalId: string, milestones: Milestone[]) => void;
 }) {
   const today = useToday();
   const [addArea, setAddArea] = React.useState<LifeArea | null>(null);
+  const [priorities, setPriorities] = React.useState(initialPriorities);
+  const [error, setError] = React.useState<string | null>(null);
 
   if (!today) {
     return <Card className="h-64 animate-pulse rounded-3xl border-border/60 shadow-none" />;
   }
 
+  const goals = rawGoals.map(asLifeGoal);
   const year = fromDateKey(defaultGoalRange(today).start).getFullYear();
-  const statuses = goals.map((g) => paceStatus(g, today).kind);
+  const ordered = sortAreas(priorities);
+  const active = goals.filter((g) => g.status === "active");
+  const statuses = active.map((g) => paceStatus(withMilestoneProgress(g, milestones), today, milestones).kind);
   const onTrack = statuses.filter((s) => s === "on-track" || s === "done").length;
   const behind = statuses.filter((s) => s === "behind" || s === "ended").length;
+  const focus = ordered.filter((a) => a.priority === "high").map((a) => a.area.label);
 
-  const addDialog = (
-    <LifeGoalFormDialog
-      open={addArea !== null}
-      onOpenChange={(open) => !open && setAddArea(null)}
-      initialArea={addArea ?? undefined}
-      onSaved={onSaved}
-    />
-  );
+  const setAreaPriority = async (area: LifeArea, priority: AreaPriority) => {
+    const previous = priorities;
+    setPriorities((p) => ({ ...p, [area]: priority }));
+    setError(null);
+    try {
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) throw new Error("You need to be signed in.");
+      const { error: e } = await supabase
+        .from("life_area_settings")
+        .upsert(
+          { user_id: user.id, area, priority, updated_at: new Date().toISOString() },
+          { onConflict: "user_id,area" }
+        );
+      if (e) throw new Error(e.message);
+    } catch (err) {
+      setPriorities(previous);
+      setError(describeUnexpectedError(err));
+    }
+  };
 
-  if (goals.length === 0) {
-    return (
-      <Card className="rounded-3xl border-border/60 p-6 shadow-none sm:p-8">
-        <h2 className="text-xl font-bold">Plan your {year}</h2>
-        <p className="mt-1 max-w-xl text-sm text-muted-foreground">
-          Set one or two measurable goals for each area of life. Each goal is split into
-          quarterly, monthly and weekly targets automatically. Link a schedule block to a goal
-          and ticking it off counts as progress.
-        </p>
-        <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {lifeAreas.map((area) => {
-            const Icon = area.icon;
-            return (
-              <button
-                key={area.key}
-                type="button"
-                onClick={() => setAddArea(area.key)}
-                className="flex items-start gap-3 rounded-2xl border border-border/70 p-4 text-left transition-colors hover:bg-accent"
-              >
-                <span
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-                  style={{ backgroundColor: `${area.color}1f`, color: area.color }}
-                >
-                  <Icon className="h-5 w-5" />
-                </span>
-                <span>
-                  <span className="block font-semibold">{area.label}</span>
-                  <span className="block text-xs text-muted-foreground">{area.description}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        {addDialog}
-      </Card>
+  const progressOf = (areaKey: LifeArea) => {
+    const areaGoals = active
+      .filter((g) => g.area === areaKey)
+      .map((g) => withMilestoneProgress(g, milestones))
+      .filter((g) => g.target > 0);
+    if (areaGoals.length === 0) return null;
+    return Math.round(
+      (areaGoals.reduce((sum, g) => sum + Math.min(1, g.current / g.target), 0) / areaGoals.length) * 100
     );
-  }
+  };
 
   return (
     <div className="space-y-6">
       <Card className="rounded-3xl border-border/60 p-6 shadow-none">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="text-sm text-muted-foreground">{year} goals</p>
-            <p className="mt-1 text-3xl font-bold tracking-tight">
-              {onTrack}
-              <span className="text-lg font-medium text-muted-foreground"> / {goals.length} on track</span>
-            </p>
+            <p className="text-sm text-muted-foreground">{year} life plan</p>
+            {active.length > 0 ? (
+              <p className="mt-1 text-3xl font-bold tracking-tight">
+                {onTrack}
+                <span className="text-lg font-medium text-muted-foreground"> / {active.length} goals on track</span>
+              </p>
+            ) : (
+              <p className="mt-1 text-2xl font-bold tracking-tight">No goals yet</p>
+            )}
             {behind > 0 && (
               <p className="mt-1 text-sm text-amber-700 dark:text-amber-400">
                 {behind} {behind === 1 ? "goal needs" : "goals need"} attention
               </p>
             )}
+            {focus.length > 0 && (
+              <p className="mt-1 text-sm text-muted-foreground">Focus: {focus.join(", ")}</p>
+            )}
           </div>
-          <Button onClick={() => setAddArea("health")} className="h-11 rounded-full px-5 text-sm font-medium">
+          <Button onClick={() => setAddArea(ordered[0].area.key)} className="h-11 rounded-full px-5 text-sm font-medium">
             <Plus className="h-4 w-4" />
             Add goal
           </Button>
         </div>
 
-        <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {lifeAreas.map((area) => {
-            const areaGoals = goals.filter((g) => g.area === area.key);
-            const avg = areaGoals.length
-              ? Math.round(
-                  areaGoals.reduce((sum, g) => sum + Math.min(1, g.current / g.target), 0) / areaGoals.length * 100
-                )
-              : null;
+        <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-7">
+          {ordered.map(({ area, priority }) => {
+            const pct = progressOf(area.key);
+            const count = goals.filter((g) => g.area === area.key && g.status !== "dropped").length;
             return (
-              <div key={area.key} className="rounded-2xl bg-secondary/60 p-3">
-                <p className="text-xs font-medium text-muted-foreground">{area.label}</p>
-                <p className="mt-0.5 text-lg font-bold">{avg === null ? "—" : `${avg}%`}</p>
+              <a
+                key={area.key}
+                href={`#area-${area.key}`}
+                className={cn(
+                  "rounded-2xl bg-secondary/60 p-3 transition-colors hover:bg-secondary",
+                  priority === "paused" && "opacity-50"
+                )}
+              >
+                <p className="flex items-center gap-1.5 truncate text-xs font-medium text-muted-foreground">
+                  <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", priorityDot[priority])} />
+                  <span className="truncate">{area.label}</span>
+                </p>
+                <p className="mt-0.5 text-base font-bold">
+                  {pct === null ? "—" : `${pct}%`}
+                  <span className="ml-1 text-xs font-medium text-muted-foreground">
+                    {count} {count === 1 ? "goal" : "goals"}
+                  </span>
+                </p>
                 <div className="mt-1.5 h-1 rounded-full bg-background">
-                  <div
-                    className="h-full rounded-full"
-                    style={{ width: `${avg ?? 0}%`, backgroundColor: area.color }}
-                  />
+                  <div className="h-full rounded-full" style={{ width: `${pct ?? 0}%`, backgroundColor: area.color }} />
                 </div>
-              </div>
+              </a>
             );
           })}
         </div>
+        {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
       </Card>
 
-      {lifeAreas.map((area) => {
-        const areaGoals = goals.filter((g) => g.area === area.key);
+      {ordered.map(({ area, priority }) => {
+        const areaGoals = goals
+          .filter((g) => g.area === area.key)
+          .sort(
+            (a, b) =>
+              Number(a.status !== "active") - Number(b.status !== "active") ||
+              goalPriorityRank[a.priority] - goalPriorityRank[b.priority]
+          );
         const Icon = area.icon;
         return (
-          <section key={area.key} className="space-y-3">
-            <div className="flex items-center justify-between gap-3 px-1">
-              <div className="flex items-center gap-2">
-                <Icon className="h-4.5 w-4.5" style={{ color: area.color }} />
+          <section key={area.key} id={`area-${area.key}`} className="scroll-mt-6 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+              <div className="flex min-w-0 items-center gap-2">
+                <Icon className="h-4.5 w-4.5 shrink-0" style={{ color: area.color }} />
                 <h2 className="font-bold">{area.label}</h2>
-                <span className="hidden text-sm text-muted-foreground sm:inline">· {area.description}</span>
+                <span className="hidden truncate text-sm text-muted-foreground md:inline">· {area.description}</span>
               </div>
-              {areaGoals.length > 0 && (
+              <div className="flex items-center gap-2">
+                <Select value={priority} onValueChange={(v) => void setAreaPriority(area.key, v as AreaPriority)}>
+                  <SelectTrigger size="sm" className="h-8 w-36 rounded-full text-xs" aria-label={`${area.label} priority`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(Object.keys(areaPriorityLabels) as AreaPriority[]).map((p) => (
+                      <SelectItem key={p} value={p}>
+                        {areaPriorityLabels[p]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <button
                   type="button"
                   onClick={() => setAddArea(area.key)}
-                  className="flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+                  aria-label={`Add a ${area.label} goal`}
+                  className="flex h-8 w-8 items-center justify-center rounded-full border border-border text-muted-foreground hover:bg-accent hover:text-foreground"
                 >
-                  <Plus className="h-3.5 w-3.5" />
-                  Add
+                  <Plus className="h-4 w-4" />
                 </button>
-              )}
+              </div>
             </div>
 
-            {areaGoals.length === 0 ? (
+            {priority === "paused" ? (
+              <p className="rounded-3xl border border-dashed border-border px-5 py-3 text-sm text-muted-foreground">
+                Paused: {areaGoals.length ? `${areaGoals.length} goal${areaGoals.length === 1 ? "" : "s"} hidden` : "nothing here"}{" "}
+                and kept off the schedule&apos;s goals panel. Set a priority to bring it back.
+              </p>
+            ) : areaGoals.length === 0 ? (
               <button
                 type="button"
                 onClick={() => setAddArea(area.key)}
-                className="w-full rounded-3xl border border-dashed border-border p-5 text-sm text-muted-foreground transition-colors hover:bg-accent"
+                className="w-full rounded-3xl border border-dashed border-border p-4 text-sm text-muted-foreground transition-colors hover:bg-accent"
               >
-                No {area.label.toLowerCase()} goal yet. Add one to keep the year balanced.
+                No {area.label.toLowerCase()} goal yet
               </button>
             ) : (
               areaGoals.map((goal) => (
@@ -174,11 +234,13 @@ export function LifeGoalsView({
                   key={goal.id}
                   goal={goal}
                   contributions={contributions}
+                  milestones={milestones.filter((m) => m.goal_id === goal.id)}
                   linkedBlocks={linkedBlocks.filter((b) => b.goal_id === goal.id)}
                   today={today}
                   onUpdated={onSaved}
                   onDeleted={onDeleted}
                   onLogged={onLogged}
+                  onMilestonesChange={onMilestonesChange}
                 />
               ))
             )}
@@ -186,7 +248,12 @@ export function LifeGoalsView({
         );
       })}
 
-      {addDialog}
+      <LifeGoalFormDialog
+        open={addArea !== null}
+        onOpenChange={(open) => !open && setAddArea(null)}
+        initialArea={addArea ?? undefined}
+        onSaved={onSaved}
+      />
     </div>
   );
 }

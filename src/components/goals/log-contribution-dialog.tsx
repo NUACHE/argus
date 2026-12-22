@@ -16,7 +16,14 @@ import { createClient } from "@/lib/supabase/client";
 import { describeUnexpectedError } from "@/lib/supabase/is-configured";
 import { DISPLAY_CURRENCY } from "@/lib/currency";
 import { todayDateKey } from "@/lib/dates";
-import type { Contribution, Goal } from "@/lib/goals-data";
+import { cn } from "@/lib/utils";
+import type { Contribution, ContributionType, Goal } from "@/lib/goals-data";
+
+const typeOptions: { value: ContributionType; label: string }[] = [
+  { value: "contribution", label: "Contribution" },
+  { value: "return", label: "Return" },
+  { value: "withdrawal", label: "Withdrawal" },
+];
 
 type LogContributionDialogProps = {
   open: boolean;
@@ -33,11 +40,13 @@ export function LogContributionDialog({
 }: LogContributionDialogProps) {
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [type, setType] = React.useState<ContributionType>("contribution");
 
   React.useEffect(() => {
     if (open) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- clears any error left over from the previous open, not a derivable render value
       setError(null);
+      setType("contribution");
     }
   }, [open]);
 
@@ -73,6 +82,7 @@ export function LogContributionDialog({
         p_amount: amount,
         // Noon local time keeps the entry on the chosen day in any timezone.
         p_occurred_at: day ? new Date(`${day}T12:00:00`).toISOString() : new Date().toISOString(),
+        p_type: goal.kind === "money" ? type : "contribution",
       });
 
       if (rpcError || !data) {
@@ -102,6 +112,23 @@ export function LogContributionDialog({
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {goal.kind === "money" && (
+            <div className="flex gap-1 rounded-full bg-secondary p-1">
+              {typeOptions.map((o) => (
+                <button
+                  key={o.value}
+                  type="button"
+                  onClick={() => setType(o.value)}
+                  className={cn(
+                    "flex-1 rounded-full py-1.5 text-xs font-medium transition-colors",
+                    type === o.value ? "bg-primary text-primary-foreground" : "text-muted-foreground"
+                  )}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="amount">Amount {unitLabel ? `(${unitLabel})` : ""}</Label>
             <Input

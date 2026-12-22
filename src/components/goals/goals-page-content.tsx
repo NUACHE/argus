@@ -9,28 +9,31 @@ import { AddGoalDialog } from "@/components/goals/add-goal-dialog";
 import { LifeGoalsView } from "@/components/goals/life-goals-view";
 import type { LinkedBlock } from "@/components/goals/life-goal-card";
 import { cn } from "@/lib/utils";
-import { pickNextGoal, type Contribution, type Goal } from "@/lib/goals-data";
-import { isLifeGoal } from "@/lib/life-goals";
+import { pickNextGoal, type Contribution, type Goal, type Milestone } from "@/lib/goals-data";
+import type { AreaPriorities } from "@/lib/life-goals";
+
+const RECENT_CONTRIBUTIONS = 8;
 
 type Tab = "life" | "money";
 
 export function GoalsPageContent({
   initialGoals,
   initialContributions,
-  initialLifeContributions,
+  initialMilestones,
   linkedBlocks,
+  areaPriorities,
 }: {
   initialGoals: Goal[];
-  /** Most recent contributions to money goals. */
+  /** Every contribution (needed for the period breakdowns). */
   initialContributions: Contribution[];
-  /** Every contribution to life goals (needed for the period breakdown). */
-  initialLifeContributions: Contribution[];
+  initialMilestones: Milestone[];
   linkedBlocks: LinkedBlock[];
+  areaPriorities: AreaPriorities;
 }) {
   const [tab, setTab] = React.useState<Tab>("life");
   const [goals, setGoals] = React.useState(initialGoals);
   const [contributions, setContributions] = React.useState(initialContributions);
-  const [lifeContributions, setLifeContributions] = React.useState(initialLifeContributions);
+  const [milestones, setMilestones] = React.useState(initialMilestones);
 
   const saveGoal = (goal: Goal) =>
     setGoals((prev) =>
@@ -38,16 +41,21 @@ export function GoalsPageContent({
     );
   const removeGoal = (id: string) => setGoals((prev) => prev.filter((g) => g.id !== id));
 
-  const lifeGoals = goals.filter(isLifeGoal);
-  const moneyGoals = goals.filter((g) => !isLifeGoal(g));
+  const moneyGoals = goals.filter((g) => g.kind === "money");
+  const moneyIds = new Set(moneyGoals.map((g) => g.id));
+  const recentMoney = contributions
+    .filter((c) => moneyIds.has(c.goal_id))
+    .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at))
+    .slice(0, RECENT_CONTRIBUTIONS);
+  const addContribution = (c: Contribution) => setContributions((prev) => [...prev, c]);
 
   return (
     <>
       <div className="flex w-full max-w-xs gap-1 rounded-full bg-secondary p-1">
         {(
           [
-            ["life", "Life goals"],
-            ["money", "Money goals"],
+            ["life", "Life plan"],
+            ["money", "Money"],
           ] as const
         ).map(([value, label]) => (
           <button
@@ -66,20 +74,25 @@ export function GoalsPageContent({
 
       {tab === "life" ? (
         <LifeGoalsView
-          goals={lifeGoals}
-          contributions={lifeContributions}
+          goals={goals}
+          contributions={contributions}
+          milestones={milestones}
           linkedBlocks={linkedBlocks}
+          areaPriorities={areaPriorities}
           onSaved={saveGoal}
           onDeleted={removeGoal}
-          onLogged={(c) => setLifeContributions((prev) => [...prev, c])}
+          onLogged={addContribution}
+          onMilestonesChange={(goalId, next) =>
+            setMilestones((prev) => [...prev.filter((m) => m.goal_id !== goalId), ...next])
+          }
         />
       ) : (
         <MoneyGoals
           goals={moneyGoals}
-          contributions={contributions}
+          contributions={recentMoney}
           onSaved={saveGoal}
           onDeleted={removeGoal}
-          onLogged={(c) => setContributions((prev) => [c, ...prev])}
+          onLogged={addContribution}
         />
       )}
     </>
