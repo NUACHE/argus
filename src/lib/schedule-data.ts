@@ -10,6 +10,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { colorForCategory } from "@/lib/categories";
+import type { Goal } from "@/lib/goals-data";
 
 import {
   dayOfWeekFor,
@@ -93,8 +94,8 @@ export type ScheduleItem = {
 export const scheduleItemColumns =
   "id, day_of_week, start_time, end_time, title, sub, category, date, starts_on, ends_on, rescheduled_from, goal_id, goal_amount";
 
-/** A life goal a schedule block can be linked to. */
-export type GoalOption = { id: string; name: string; unit: string | null };
+/** A goal (life or money) a schedule block can be linked to. */
+export type GoalOption = Pick<Goal, "id" | "name" | "unit" | "kind" | "area">;
 
 export type ScheduleStatus = "done" | "missed" | "skipped" | "rescheduled";
 

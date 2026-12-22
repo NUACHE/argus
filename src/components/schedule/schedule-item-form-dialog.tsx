@@ -15,10 +15,13 @@ import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { DISPLAY_CURRENCY } from "@/lib/currency";
 import { createClient } from "@/lib/supabase/client";
 import { describeUnexpectedError } from "@/lib/supabase/is-configured";
 import { cn } from "@/lib/utils";
@@ -46,14 +49,19 @@ type ScheduleItemFormDialogProps = {
   /** The date being viewed — prefills the day (weekly) or the date (one-off). */
   date: DateKey;
   item?: ScheduleItem;
+  /** Prefills a new block (e.g. "Schedule it" from the goals panel). */
+  preset?: SchedulePreset;
   onSaved: (item: ScheduleItem) => void;
 };
+
+export type SchedulePreset = { title: string; category: string; goalId: string };
 
 export function ScheduleItemFormDialog({
   open,
   onOpenChange,
   date,
   item,
+  preset,
   onSaved,
 }: ScheduleItemFormDialogProps) {
   const isEdit = Boolean(item);
@@ -61,7 +69,10 @@ export function ScheduleItemFormDialog({
   const [repeat, setRepeat] = React.useState<Repeat>(initialRepeat);
   const [dayOfWeek, setDayOfWeek] = React.useState<DayOfWeek>(item?.day_of_week ?? dayOfWeekFor(date));
   const goalOptions = useGoalOptions();
-  const [goalId, setGoalId] = React.useState<string>(item?.goal_id ?? NO_GOAL);
+  const [goalId, setGoalId] = React.useState<string>(item?.goal_id ?? preset?.goalId ?? NO_GOAL);
+  const lifeOptions = goalOptions.filter((g) => g.area);
+  const moneyOptions = goalOptions.filter((g) => !g.area);
+  const selectedGoal = goalOptions.find((g) => g.id === goalId) ?? null;
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -70,10 +81,10 @@ export function ScheduleItemFormDialog({
       // eslint-disable-next-line react-hooks/set-state-in-effect -- re-syncs the pickers to the target item (or the date being viewed) each time this dialog opens
       setDayOfWeek(item?.day_of_week ?? dayOfWeekFor(date));
       setRepeat(item ? (item.date ? "once" : "weekly") : "weekly");
-      setGoalId(item?.goal_id ?? NO_GOAL);
+      setGoalId(item?.goal_id ?? preset?.goalId ?? NO_GOAL);
       setError(null);
     }
-  }, [open, item, date]);
+  }, [open, item, date, preset]);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -200,7 +211,7 @@ export function ScheduleItemFormDialog({
             <Input
               id="title"
               name="title"
-              defaultValue={item?.title}
+              defaultValue={item?.title ?? preset?.title}
               placeholder="e.g. MSc Project"
               required
             />
@@ -271,7 +282,7 @@ export function ScheduleItemFormDialog({
                 id="category"
                 name="category"
                 list="schedule-category-suggestions"
-                defaultValue={item?.category}
+                defaultValue={item?.category ?? preset?.category}
                 placeholder="e.g. Work"
                 required
               />
@@ -316,18 +327,33 @@ export function ScheduleItemFormDialog({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value={NO_GOAL}>No goal</SelectItem>
-                    {goalOptions.map((g) => (
-                      <SelectItem key={g.id} value={g.id}>
-                        {g.name}
-                      </SelectItem>
-                    ))}
+                    {lifeOptions.length > 0 && (
+                      <SelectGroup>
+                        <SelectLabel>Life goals</SelectLabel>
+                        {lifeOptions.map((g) => (
+                          <SelectItem key={g.id} value={g.id}>
+                            {g.name}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    )}
+                    {moneyOptions.length > 0 && (
+                      <SelectGroup>
+                        <SelectLabel>Money goals</SelectLabel>
+                        {moneyOptions.map((g) => (
+                          <SelectItem key={g.id} value={g.id}>
+                            {g.name}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    )}
                   </SelectContent>
                 </Select>
               </div>
               {goalId !== NO_GOAL && (
                 <div className="space-y-1.5">
                   <Label htmlFor="goal_amount" className="truncate">
-                    Adds ({goalOptions.find((g) => g.id === goalId)?.unit ?? "units"})
+                    Adds ({selectedGoal?.kind === "money" ? DISPLAY_CURRENCY : (selectedGoal?.unit ?? "units")})
                   </Label>
                   <Input
                     id="goal_amount"
@@ -335,7 +361,8 @@ export function ScheduleItemFormDialog({
                     type="number"
                     min="0"
                     step="any"
-                    defaultValue={item?.goal_amount ?? 1}
+                    key={goalId}
+                    defaultValue={item?.goal_id === goalId ? item.goal_amount : 1}
                   />
                 </div>
               )}

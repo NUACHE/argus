@@ -2,6 +2,7 @@
 // Supabase client, so Row Level Security scopes it to the signed-in user.
 
 import { createClient } from "@/lib/supabase/client";
+import { contributionColumns, goalColumns, type Contribution, type Goal } from "@/lib/goals-data";
 import {
   addDays,
   dayOfWeekFor,
@@ -173,4 +174,27 @@ export async function endRecurringFrom(item: ScheduleItem, date: DateKey): Promi
     .single();
   if (error || !data) throw new Error(error?.message ?? "Couldn't remove that block.");
   return data as ScheduleItem;
+}
+
+/** Goals plus their contributions in a date range — refreshes the schedule's goals panel. */
+export async function fetchGoalProgress(
+  from: DateKey,
+  to: DateKey
+): Promise<{ goals: Goal[]; contributions: Contribution[] }> {
+  const supabase = createClient();
+  const [goalsResult, contributionsResult] = await Promise.all([
+    supabase.from("goals").select(goalColumns),
+    supabase
+      .from("goal_contributions")
+      .select(contributionColumns)
+      // Noon-anchored entries can sit up to half a day either side of a local date.
+      .gte("occurred_at", `${addDays(from, -1)}T00:00:00Z`)
+      .lte("occurred_at", `${addDays(to, 1)}T23:59:59Z`),
+  ]);
+  if (goalsResult.error) throw new Error(goalsResult.error.message);
+  if (contributionsResult.error) throw new Error(contributionsResult.error.message);
+  return {
+    goals: (goalsResult.data ?? []) as Goal[],
+    contributions: (contributionsResult.data ?? []) as Contribution[],
+  };
 }

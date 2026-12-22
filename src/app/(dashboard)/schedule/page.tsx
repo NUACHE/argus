@@ -2,12 +2,12 @@ import { DashboardHeader } from "@/components/dashboard/dashboard-header";
 import { SupabaseSetupNotice } from "@/components/supabase-setup-notice";
 import { SchedulePageContent } from "@/components/schedule/schedule-page-content";
 import { createClient } from "@/lib/supabase/server";
+import { contributionColumns, goalColumns, type Contribution, type Goal } from "@/lib/goals-data";
 import {
   addDays,
   scheduleItemColumns,
   scheduleLogColumns,
   type DayNote,
-  type GoalOption,
   type ScheduleItem,
   type ScheduleLog,
 } from "@/lib/schedule-data";
@@ -28,13 +28,14 @@ export default async function SchedulePage() {
   let items: ScheduleItem[] = [];
   let notes: DayNote[] = [];
   let logs: ScheduleLog[] = [];
-  let goalOptions: GoalOption[] = [];
+  let goals: Goal[] = [];
+  let contributions: Contribution[] = [];
   let schemaMissing = false;
 
   if (configured) {
     const supabase = await createClient();
 
-    const [itemsResult, notesResult, logsResult, goalsResult] = await Promise.all([
+    const [itemsResult, notesResult, logsResult, goalsResult, contributionsResult] = await Promise.all([
       supabase.from("schedule_items").select(scheduleItemColumns),
       supabase.from("schedule_day_notes").select("day_of_week, note"),
       supabase
@@ -42,11 +43,12 @@ export default async function SchedulePage() {
         .select(scheduleLogColumns)
         .gte("date", logRange.from)
         .lte("date", logRange.to),
+      supabase.from("goals").select(goalColumns).order("name"),
       supabase
-        .from("goals")
-        .select("id, name, unit")
-        .not("area", "is", null)
-        .order("name"),
+        .from("goal_contributions")
+        .select(contributionColumns)
+        .gte("occurred_at", `${logRange.from}T00:00:00Z`)
+        .lte("occurred_at", `${logRange.to}T23:59:59Z`),
     ]);
 
     if (itemsResult.error || notesResult.error || logsResult.error) {
@@ -55,8 +57,11 @@ export default async function SchedulePage() {
       items = (itemsResult.data ?? []) as ScheduleItem[];
       notes = (notesResult.data ?? []) as DayNote[];
       logs = (logsResult.data ?? []) as ScheduleLog[];
-      // Goal links are optional — if goals can't be read, the schedule still works.
-      goalOptions = goalsResult.error ? [] : ((goalsResult.data ?? []) as GoalOption[]);
+      // Goals are optional here — if they can't be read, the schedule still works.
+      if (!goalsResult.error && !contributionsResult.error) {
+        goals = (goalsResult.data ?? []) as Goal[];
+        contributions = (contributionsResult.data ?? []) as Contribution[];
+      }
     }
   }
 
@@ -69,7 +74,8 @@ export default async function SchedulePage() {
           initialNotes={notes}
           initialLogs={logs}
           initialLogRange={logRange}
-          goalOptions={goalOptions}
+          initialGoals={goals}
+          initialContributions={contributions}
         />
       ) : (
         <SupabaseSetupNotice reason={configured ? "schema-missing" : "unconfigured"} />

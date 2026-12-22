@@ -11,9 +11,21 @@ import { AddScheduleItemDialog } from "@/components/schedule/add-schedule-item-d
 import { describeUnexpectedError } from "@/lib/supabase/is-configured";
 import { useToday } from "@/lib/use-today";
 import { GoalOptionsProvider } from "@/components/schedule/goal-options-context";
+import { GoalsWeekPanel } from "@/components/schedule/goals-week-panel";
+import {
+  ScheduleItemFormDialog,
+  type SchedulePreset,
+} from "@/components/schedule/schedule-item-form-dialog";
+import type { Contribution, Goal } from "@/lib/goals-data";
+import {
+  goalDataRange,
+  scheduleCategoryForGoal,
+  summarizeGoalsForWeek,
+} from "@/lib/schedule-goals";
 import {
   deleteItem,
   endRecurringFrom,
+  fetchGoalProgress,
   fetchLogs,
   setStatus as saveStatus,
   undoReschedule,
@@ -32,7 +44,6 @@ import {
   type DateKey,
   type DayNote,
   type DayOfWeek,
-  type GoalOption,
   type ScheduleItem,
   type ScheduleLog,
   type ScheduleStatus,
@@ -43,14 +54,16 @@ export function SchedulePageContent({
   initialNotes,
   initialLogs,
   initialLogRange,
-  goalOptions,
+  initialGoals,
+  initialContributions,
 }: {
   initialItems: ScheduleItem[];
   initialNotes: DayNote[];
   initialLogs: ScheduleLog[];
-  /** The date range the server already fetched logs for. */
+  /** The date range the server already fetched logs (and goal contributions) for. */
   initialLogRange: { from: DateKey; to: DateKey };
-  goalOptions: GoalOption[];
+  initialGoals: Goal[];
+  initialContributions: Contribution[];
 }) {
   const today = useToday();
   const [picked, setPicked] = React.useState<DateKey | null>(null);
@@ -58,7 +71,12 @@ export function SchedulePageContent({
   const [logs, setLogs] = React.useState(initialLogs);
   const [notes, setNotes] = React.useState(initialNotes);
   const [error, setError] = React.useState<string | null>(null);
+  const [goals, setGoals] = React.useState(initialGoals);
+  const [contributions, setContributions] = React.useState(initialContributions);
+  const [preset, setPreset] = React.useState<SchedulePreset | null>(null);
   const loadedWeeks = React.useRef(new Set<DateKey>());
+  // Date range the goal contributions in state cover; grows as you navigate.
+  const goalRange = React.useRef(initialLogRange);
 
   const logIndex = React.useMemo(() => indexLogs(logs), [logs]);
 
@@ -92,9 +110,32 @@ export function SchedulePageContent({
       });
   };
 
+  /** Re-reads goals + contributions for the covered range (after ticks, so goal progress stays live). */
+  const refreshGoals = () => {
+    const { from, to } = goalRange.current;
+    fetchGoalProgress(from, to)
+      .then(({ goals: fresh, contributions: freshContributions }) => {
+        setGoals(fresh);
+        setContributions(freshContributions);
+      })
+      .catch((err) => setError(describeUnexpectedError(err)));
+  };
+
+  const ensureGoalDataFor = (date: DateKey) => {
+    const needed = goalDataRange(weekDates(date), date);
+    const covered = goalRange.current;
+    if (needed.from >= covered.from && needed.to <= covered.to) return;
+    goalRange.current = {
+      from: needed.from < covered.from ? needed.from : covered.from,
+      to: needed.to > covered.to ? needed.to : covered.to,
+    };
+    refreshGoals();
+  };
+
   const goTo = (date: DateKey) => {
     setPicked(date);
     ensureWeekLoaded(date);
+    ensureGoalDataFor(date);
   };
 
   // --- local state helpers ------------------------------------------------
@@ -136,6 +177,7 @@ export function SchedulePageContent({
     void run(async () => {
       try {
         putLog(item.id, date, await saveStatus(item, date, status));
+        if (item.goal_id) refreshGoals();
       } catch (err) {
         putLog(item.id, date, previous);
         throw err;
@@ -148,6 +190,7 @@ export function SchedulePageContent({
       await undoReschedule(item, selected, movedItemId);
       if (movedItemId) dropItem(movedItemId);
       putLog(item.id, selected, null);
+      if (item.goal_id) refreshGoals();
     });
 
   const handleEndFromDate = (item: ScheduleItem) =>
@@ -161,6 +204,7 @@ export function SchedulePageContent({
     void run(async () => {
       await deleteItem(item.id);
       dropItem(item.id);
+      if (item.goal_id) refreshGoals();
     });
 
   const saveNote = (day: DayOfWeek, note: DayNote | null) =>
@@ -189,106 +233,134 @@ export function SchedulePageContent({
   }
   const itemsById = new Map(items.map((i) => [i.id, i]));
 
+  const goalOptions = goals.map(({ id, name, unit, kind, area }) => ({ id, name, unit, kind, area }));
+  const goalSummaries = summarizeGoalsForWeek({
+    goals,
+    contributions,
+    items,
+    logs: logIndex,
+    weekDates: dates,
+    selected,
+  });
+
   return (
     <GoalOptionsProvider value={goalOptions}>
-      <Card className="rounded-3xl border-border/60 p-4 shadow-none sm:p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              aria-label="Previous week"
-              onClick={() => goTo(addDays(selected, -7))}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-border hover:bg-accent"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              aria-label="Next week"
-              onClick={() => goTo(addDays(selected, 7))}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-border hover:bg-accent"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-            <div className="ml-2">
-              <p className="text-sm font-semibold">{formatWeekRange(selected)}</p>
-              <p className="text-xs text-muted-foreground">
-                {weekCounted > 0
-                  ? `${Math.round((weekDone / weekCounted) * 100)}% done so far this week`
-                  : startOfWeek(selected) > today
-                    ? "Upcoming week"
-                    : "Nothing tracked yet this week"}
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
+        <Card className="rounded-3xl border-border/60 p-4 shadow-none sm:p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                aria-label="Previous week"
+                onClick={() => goTo(addDays(selected, -7))}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-border hover:bg-accent"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                aria-label="Next week"
+                onClick={() => goTo(addDays(selected, 7))}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-border hover:bg-accent"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+              <div className="ml-2">
+                <p className="text-sm font-semibold">{formatWeekRange(selected)}</p>
+                <p className="text-xs text-muted-foreground">
+                  {weekCounted > 0
+                    ? `${Math.round((weekDone / weekCounted) * 100)}% done so far this week`
+                    : startOfWeek(selected) > today
+                      ? "Upcoming week"
+                      : "Nothing tracked yet this week"}
+                </p>
+              </div>
+            </div>
+            {selected !== today && (
+              <Button variant="outline" className="h-9 rounded-full px-4" onClick={() => goTo(today)}>
+                Today
+              </Button>
+            )}
+          </div>
+
+          <WeekStrip dates={dates} selected={selected} today={today} progress={progress} onSelect={goTo} />
+
+          <div className="mt-5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="truncate text-lg font-bold">{formatDateLong(selected)}</h2>
+              <p className="text-sm text-muted-foreground">
+                {dayItems.length === 0
+                  ? "No blocks"
+                  : isFuture
+                    ? `${dayItems.length} ${dayItems.length === 1 ? "block" : "blocks"} planned`
+                    : `${summary.done} of ${summary.counted} done${summary.missed ? ` · ${summary.missed} missed` : ""}`}
               </p>
             </div>
+            <AddScheduleItemDialog date={selected} onAdded={putItem} />
           </div>
-          {selected !== today && (
-            <Button variant="outline" className="h-9 rounded-full px-4" onClick={() => goTo(today)}>
-              Today
-            </Button>
+
+          {error && (
+            <div className="mt-4 flex items-start gap-2 rounded-2xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+              <span className="flex-1">{error}</span>
+              <button type="button" aria-label="Dismiss" onClick={() => setError(null)}>
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           )}
-        </div>
 
-        <WeekStrip dates={dates} selected={selected} today={today} progress={progress} onSelect={goTo} />
-
-        <div className="mt-5 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="truncate text-lg font-bold">{formatDateLong(selected)}</h2>
-            <p className="text-sm text-muted-foreground">
-              {dayItems.length === 0
-                ? "No blocks"
-                : isFuture
-                  ? `${dayItems.length} ${dayItems.length === 1 ? "block" : "blocks"} planned`
-                  : `${summary.done} of ${summary.counted} done${summary.missed ? ` · ${summary.missed} missed` : ""}`}
-            </p>
+          <div className="mt-4">
+            <DayNoteBanner day={day} note={dayNote} onSaved={(note) => saveNote(day, note)} />
           </div>
-          <AddScheduleItemDialog date={selected} onAdded={putItem} />
-        </div>
 
-        {error && (
-          <div className="mt-4 flex items-start gap-2 rounded-2xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
-            <span className="flex-1">{error}</span>
-            <button type="button" aria-label="Dismiss" onClick={() => setError(null)}>
-              <X className="h-4 w-4" />
-            </button>
+          <div className="mt-4 space-y-2">
+            {dayItems.length === 0 ? (
+              <p className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+                Nothing scheduled for this day yet.
+              </p>
+            ) : (
+              dayItems.map((item) => {
+                const log = logIndex.get(logKey(item.id, selected)) ?? null;
+                const movedItem = log?.moved_item_id ? (itemsById.get(log.moved_item_id) ?? null) : null;
+                return (
+                  <ScheduleItemRow
+                    key={item.id}
+                    item={item}
+                    date={selected}
+                    log={log}
+                    movedItem={movedItem}
+                    isFuture={isFuture}
+                    onSetStatus={(status) => handleSetStatus(item, status)}
+                    onRescheduled={({ moved, log: newLog }) => {
+                      putItem(moved);
+                      putLog(item.id, newLog.date, newLog);
+                    }}
+                    onUndoReschedule={() => handleUndoReschedule(item, log?.moved_item_id ?? null)}
+                    onUpdated={putItem}
+                    onEndFromDate={() => handleEndFromDate(item)}
+                    onDeleteAll={() => handleDeleteAll(item)}
+                  />
+                );
+              })
+            )}
           </div>
-        )}
+        </Card>
 
-        <div className="mt-4">
-          <DayNoteBanner day={day} note={dayNote} onSaved={(note) => saveNote(day, note)} />
-        </div>
+        <GoalsWeekPanel
+          summaries={goalSummaries}
+          isCurrentWeek={startOfWeek(selected) === startOfWeek(today)}
+          onSchedule={(goal) =>
+            setPreset({ title: goal.name, category: scheduleCategoryForGoal(goal), goalId: goal.id })
+          }
+        />
+      </div>
 
-        <div className="mt-4 space-y-2">
-          {dayItems.length === 0 ? (
-            <p className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-              Nothing scheduled for this day yet.
-            </p>
-          ) : (
-            dayItems.map((item) => {
-              const log = logIndex.get(logKey(item.id, selected)) ?? null;
-              const movedItem = log?.moved_item_id ? (itemsById.get(log.moved_item_id) ?? null) : null;
-              return (
-                <ScheduleItemRow
-                  key={item.id}
-                  item={item}
-                  date={selected}
-                  log={log}
-                  movedItem={movedItem}
-                  isFuture={isFuture}
-                  onSetStatus={(status) => handleSetStatus(item, status)}
-                  onRescheduled={({ moved, log: newLog }) => {
-                    putItem(moved);
-                    putLog(item.id, newLog.date, newLog);
-                  }}
-                  onUndoReschedule={() => handleUndoReschedule(item, log?.moved_item_id ?? null)}
-                  onUpdated={putItem}
-                  onEndFromDate={() => handleEndFromDate(item)}
-                  onDeleteAll={() => handleDeleteAll(item)}
-                />
-              );
-            })
-          )}
-        </div>
-      </Card>
+      <ScheduleItemFormDialog
+        open={preset !== null}
+        onOpenChange={(open) => !open && setPreset(null)}
+        date={selected}
+        preset={preset ?? undefined}
+        onSaved={putItem}
+      />
     </GoalOptionsProvider>
   );
 }

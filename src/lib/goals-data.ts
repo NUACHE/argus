@@ -78,6 +78,8 @@ export type Goal = {
   start_date: string | null;
 };
 
+export const contributionColumns = "id, goal_id, amount, occurred_at";
+
 export const goalColumns = "id, name, category, kind, unit, target, current, target_date, area, start_date";
 
 export type Contribution = {
