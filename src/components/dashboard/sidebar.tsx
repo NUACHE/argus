@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
+import { StyleSwitcher } from "@/components/style-switcher";
 
 const navItems = [
   { label: "Dashboard", icon: LayoutGrid, href: "/" },
@@ -165,6 +166,7 @@ export function DashboardSidebar({ onNavigate }: { onNavigate?: () => void }) {
             <Moon className="h-4 w-4" />
           </button>
         </div>
+        <StyleSwitcher className="mt-1.5" />
       </div>
     </aside>
   );

@@ -134,3 +134,157 @@
     @apply font-sans;
   }
 }
+/* ---------------------------------------------------------------------------
+   Neo-brutalism style — <html data-style="brutal">, light and dark.
+   Flat bold colour, thick ink borders, hard offset shadows, tight corners.
+   Tokens first; then a few component rules keyed off shadcn's data-slot
+   attributes so every page picks it up without per-component changes.
+   --------------------------------------------------------------------------- */
+
+html[data-style="brutal"] {
+  --font-sans: var(--font-brutal);
+  --background: #fff3d6;
+  --foreground: #0a0a0a;
+  --card: #ffffff;
+  --card-foreground: #0a0a0a;
+  --popover: #ffffff;
+  --popover-foreground: #0a0a0a;
+  --primary: #ffd60a;
+  --primary-foreground: #0a0a0a;
+  --primary-ink: #5b3df5; /* where the theme colour is used as text */
+  --secondary: #f3ead7;
+  --secondary-foreground: #0a0a0a;
+  --muted: #f3ead7;
+  --muted-foreground: #4a4a4a;
+  --accent: #b8f0ff;
+  --accent-foreground: #0a0a0a;
+  --destructive: #e5312b;
+  --border: #0a0a0a;
+  --input: #0a0a0a;
+  --ring: #0a0a0a;
+  --chart-1: #5b3df5;
+  --chart-2: #ff7ab6;
+  --chart-3: #2ec4b6;
+  --chart-4: #ffd60a;
+  --chart-5: #0a0a0a;
+  --success: #0a8f5c;
+  --success-foreground: #d9fbe9;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #0a0a0a;
+  --sidebar-primary: #ffd60a;
+  --sidebar-primary-foreground: #0a0a0a;
+  --sidebar-accent: #b8f0ff;
+  --sidebar-accent-foreground: #0a0a0a;
+  --sidebar-border: #0a0a0a;
+  --sidebar-ring: #0a0a0a;
+  --radius: 0.375rem;
+  --brutal-shadow: #0a0a0a;
+}
+
+html.dark[data-style="brutal"] {
+  --background: #121212;
+  --foreground: #f7f7f2;
+  --card: #1d1d1d;
+  --card-foreground: #f7f7f2;
+  --popover: #1d1d1d;
+  --popover-foreground: #f7f7f2;
+  --primary: #ffd60a;
+  --primary-foreground: #0a0a0a;
+  --primary-ink: #ffd60a;
+  --secondary: #2a2a2a;
+  --secondary-foreground: #f7f7f2;
+  --muted: #2a2a2a;
+  --muted-foreground: #c2c2bb;
+  --accent: #26464f;
+  --accent-foreground: #f7f7f2;
+  --destructive: #ff5c57;
+  --border: #f7f7f2;
+  --input: #f7f7f2;
+  --ring: #ffd60a;
+  --success: #35d29a;
+  --success-foreground: #123b2c;
+  --sidebar: #1d1d1d;
+  --sidebar-foreground: #f7f7f2;
+  --sidebar-accent: #26464f;
+  --sidebar-accent-foreground: #f7f7f2;
+  --sidebar-border: #f7f7f2;
+  --sidebar-ring: #ffd60a;
+  --brutal-shadow: #ffd60a;
+}
+
+/* Headings: heavier and tighter. */
+html[data-style="brutal"] :is(h1, h2, h3) {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* The theme colour as text (links, labels) uses the ink, not the yellow fill. */
+html[data-style="brutal"] .text-primary {
+  color: var(--primary-ink);
+}
+
+/* Cards and panels. */
+html[data-style="brutal"] [data-slot="card"] {
+  border: 2.5px solid var(--border);
+  box-shadow: 5px 5px 0 var(--brutal-shadow);
+}
+
+/* Buttons: ink border + hard shadow that "presses" on click. */
+html[data-style="brutal"] [data-slot="button"] {
+  border: 2px solid var(--border);
+  box-shadow: 3px 3px 0 var(--brutal-shadow);
+  font-weight: 700;
+  transition: transform 80ms ease, box-shadow 80ms ease;
+}
+html[data-style="brutal"] [data-slot="button"]:active {
+  transform: translate(3px, 3px);
+  box-shadow: none;
+}
+html[data-style="brutal"] [data-slot="button"][data-variant="ghost"] {
+  box-shadow: none;
+}
+
+/* Form fields. */
+html[data-style="brutal"] :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]) {
+  border-width: 2px;
+  border-color: var(--border);
+  box-shadow: 2px 2px 0 var(--brutal-shadow);
+}
+
+/* Floating layers. */
+html[data-style="brutal"] [data-slot="dialog-content"] {
+  border: 3px solid var(--border);
+  box-shadow: 8px 8px 0 var(--brutal-shadow);
+}
+html[data-style="brutal"] :is([data-slot="dropdown-menu-content"], [data-slot="select-content"]) {
+  border: 2px solid var(--border);
+  box-shadow: 4px 4px 0 var(--brutal-shadow);
+}
+
+/* Progress bars: outlined track. */
+html[data-style="brutal"] [data-slot="progress"] {
+  border: 2px solid var(--border);
+}
+
+/* Segmented controls and selected pills (bg-secondary groups, bg-primary picks). */
+html[data-style="brutal"] .rounded-full.bg-secondary {
+  outline: 2px solid var(--border);
+  outline-offset: -2px;
+}
+html[data-style="brutal"] :is(button, a).bg-primary {
+  outline: 2px solid var(--border);
+  outline-offset: -2px;
+  box-shadow: 2px 2px 0 var(--brutal-shadow);
+}
+
+/* The sidebar gets a heavy right edge. */
+html[data-style="brutal"] aside {
+  border-right: 3px solid var(--border);
+}
+
+/* The outer app / login frame. */
+html[data-style="brutal"] [data-slot="shell"] {
+  border: 3px solid var(--border);
+  border-radius: calc(var(--radius) * 2);
+  box-shadow: 8px 8px 0 var(--brutal-shadow);
+}

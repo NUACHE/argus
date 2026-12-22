@@ -11,7 +11,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-background lg:p-8">
-      <div className="relative flex h-screen w-full max-w-[1600px] overflow-hidden bg-card lg:h-[calc(100vh-4rem)] lg:rounded-[2rem] lg:shadow-2xl">
+      <div data-slot="shell" className="relative flex h-screen w-full max-w-[1600px] overflow-hidden bg-card lg:h-[calc(100vh-4rem)] lg:rounded-[2rem] lg:shadow-2xl">
         {open && (
           <div
             aria-hidden="true"
