@@ -40,6 +40,9 @@ export default async function SchedulePage() {
   let contributions: Contribution[] = [];
   let milestones: Milestone[] = [];
   let areaPriorities: AreaPriorities = {};
+  // Recent check-in dates and weekly-review weeks, for the "check in" / "review" nudges.
+  let checkinDates: string[] = [];
+  let reviewWeeks: string[] = [];
   let schemaMissing = false;
 
   if (configured) {
@@ -63,6 +66,14 @@ export default async function SchedulePage() {
       supabase.from("goal_milestones").select(milestoneColumns),
       supabase.from("life_area_settings").select("area, priority"),
     ]);
+
+    const [recentCheckins, recentReviews] = await Promise.all([
+      supabase.from("daily_checkins").select("date").gte("date", addDays(todayUtc, -2)),
+      supabase.from("reviews").select("period_start").eq("period", "week").gte("period_start", addDays(todayUtc, -14)),
+    ]);
+    // Optional: before the check-ins migration runs these tables don't exist.
+    checkinDates = recentCheckins.error ? [] : (recentCheckins.data ?? []).map((r) => r.date);
+    reviewWeeks = recentReviews.error ? [] : (recentReviews.data ?? []).map((r) => r.period_start);
 
     if (itemsResult.error || notesResult.error || logsResult.error) {
       schemaMissing = true;
@@ -93,6 +104,8 @@ export default async function SchedulePage() {
           initialContributions={contributions}
           milestones={milestones}
           areaPriorities={areaPriorities}
+          checkinDates={checkinDates}
+          reviewWeeks={reviewWeeks}
         />
       ) : (
         <SupabaseSetupNotice reason={configured ? "schema-missing" : "unconfigured"} />

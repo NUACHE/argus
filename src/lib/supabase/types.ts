@@ -126,6 +126,7 @@ export type Database = {
           notes: string | null;
           priority: "high" | "medium" | "low";
           status: "active" | "paused" | "completed" | "dropped";
+          auto_source: "checkin" | "weekly_review" | "monthly_review" | null;
           created_at: string;
         };
         Insert: Partial<Database["public"]["Tables"]["goals"]["Row"]> & {
@@ -148,6 +149,7 @@ export type Database = {
           occurred_at: string;
           schedule_log_id: string | null;
           type: "contribution" | "return" | "withdrawal";
+          source: string | null;
           created_at: string;
         };
         Insert: Partial<Database["public"]["Tables"]["goal_contributions"]["Row"]> & {
@@ -217,6 +219,51 @@ export type Database = {
           title: string;
         };
         Update: Partial<Database["public"]["Tables"]["goal_milestones"]["Row"]>;
+        Relationships: [];
+      };
+      daily_checkins: {
+        Row: {
+          user_id: string;
+          date: string;
+          mood: number | null;
+          energy: number | null;
+          stress: number | null;
+          slept_by_11: boolean | null;
+          habits: Record<string, boolean>;
+          went_well: string | null;
+          on_mind: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: Partial<Database["public"]["Tables"]["daily_checkins"]["Row"]> & {
+          user_id: string;
+          date: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["daily_checkins"]["Row"]>;
+        Relationships: [];
+      };
+      reviews: {
+        Row: {
+          id: string;
+          user_id: string;
+          period: "week" | "month" | "quarter" | "year";
+          period_start: string;
+          rating: number | null;
+          accomplished: string | null;
+          missed: string | null;
+          learned: string | null;
+          neglected: string | null;
+          change_next: string | null;
+          worries: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: Partial<Database["public"]["Tables"]["reviews"]["Row"]> & {
+          user_id: string;
+          period: "week" | "month" | "quarter" | "year";
+          period_start: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["reviews"]["Row"]>;
         Relationships: [];
       };
       life_area_settings: {

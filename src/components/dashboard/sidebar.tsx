@@ -13,6 +13,7 @@ import {
   BarChart2,
   CalendarClock,
   ListChecks,
+  NotebookPen,
   Settings,
   HelpCircle,
   LogOut,
@@ -31,6 +32,7 @@ const navItems = [
   { label: "Budget", icon: CircleDollarSign, href: "/budget" },
   { label: "Analytics", icon: BarChart2, href: "/analytics" },
   { label: "Schedule", icon: CalendarClock, href: "/schedule" },
+  { label: "Reflect", icon: NotebookPen, href: "/reflect" },
   { label: "To-do", icon: ListChecks, href: "/todos" },
   { label: "Settings", icon: Settings, href: "/settings" },
 ];

@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import Link from "next/link";
+import { ChevronLeft, ChevronRight, NotebookPen, X } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { WeekStrip, type DayProgress } from "@/components/schedule/week-strip";
@@ -59,6 +60,8 @@ export function SchedulePageContent({
   initialContributions,
   milestones,
   areaPriorities,
+  checkinDates,
+  reviewWeeks,
 }: {
   initialItems: ScheduleItem[];
   initialNotes: DayNote[];
@@ -69,6 +72,10 @@ export function SchedulePageContent({
   initialContributions: Contribution[];
   milestones: Milestone[];
   areaPriorities: AreaPriorities;
+  /** Dates with a saved check-in (recent only). */
+  checkinDates: string[];
+  /** Week starts with a saved weekly review (recent only). */
+  reviewWeeks: string[];
 }) {
   const today = useToday();
   const [picked, setPicked] = React.useState<DateKey | null>(null);
@@ -312,6 +319,29 @@ export function SchedulePageContent({
               <button type="button" aria-label="Dismiss" onClick={() => setError(null)}>
                 <X className="h-4 w-4" />
               </button>
+            </div>
+          )}
+
+          {selected === today && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              {!checkinDates.includes(today) && (
+                <Link
+                  href="/reflect"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/5 px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/10"
+                >
+                  <NotebookPen className="h-3.5 w-3.5" />
+                  Daily check-in not done yet
+                </Link>
+              )}
+              {day === "Sun" && !reviewWeeks.includes(startOfWeek(today)) && (
+                <Link
+                  href="/reflect?tab=review"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/5 px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/10"
+                >
+                  <NotebookPen className="h-3.5 w-3.5" />
+                  Weekly review
+                </Link>
+              )}
             </div>
           )}
 
